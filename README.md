@@ -55,6 +55,7 @@ The `doom-modeline` was designed for minimalism, and offers:
 - An indicator for buffer position which is compatible with `nyan-mode` or `poke-line`
 - An indicator for party `parrot`
 - An indicator for PDF page number with `pdf-tools`
+- An indicator for document page number with `reader` and `emureader`
 - An indicator for markdown/org preview with `grip`
 - An indicator for [`keycast`](https://github.com/tarsius/keycast) events when `keycast-invisible-mode` is on.
 - An indicator for `minibuffer-depth` when > 1

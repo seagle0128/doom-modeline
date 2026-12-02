@@ -67,6 +67,7 @@
 (defvar eglot-menu)
 (defvar eglot-menu-string)
 (defvar eglot-server-menu)
+(defvar emureader-current-doc-pagecount)
 (defvar erc-modified-channels-alist)
 (defvar evil-ex-active-highlights-alist)
 (defvar evil-ex-argument)
@@ -158,6 +159,7 @@
 (declare-function eglot-current-server "eglot")
 (declare-function eglot-managed-p "eglot")
 (declare-function eglot-project-nickname "eglot" t t)
+(declare-function emureader-current-doc-pagenumber "ext:emureader")
 (declare-function erc-switch-to-buffer "erc")
 (declare-function erc-track-switch-buffer "erc-track")
 (declare-function evil-delimited-arguments "ext:evil-common")
@@ -3177,6 +3179,31 @@ mouse-1: Toggle Debug on Quit"
 (doom-modeline-def-segment reader-pages
   "Display Emacs Reader document pages."
   doom-modeline--reader-pages)
+
+
+;;
+;; EMuReader Pages
+;;
+
+(defvar-local doom-modeline--emureader-pages nil)
+(defun doom-modeline-update-emureader-pages ()
+  "Update EMuReader document pages."
+  (setq doom-modeline--emureader-pages
+        (when (and (bound-and-true-p emureader-current-doc-pagecount)
+                   (fboundp 'emureader-current-doc-pagenumber))
+          (format "  P%d/P%d "
+                  (or (emureader-current-doc-pagenumber) 0)
+                  emureader-current-doc-pagecount))))
+
+(add-hook 'emureader-mode-hook
+          (lambda ()
+            (doom-modeline-update-emureader-pages)
+            (add-hook 'post-command-hook
+                      #'doom-modeline-update-emureader-pages nil t)))
+
+(doom-modeline-def-segment emureader-pages
+  "Display EMuReader document pages."
+  doom-modeline--emureader-pages)
 
 ;;
 ;; `mu4e' notifications
