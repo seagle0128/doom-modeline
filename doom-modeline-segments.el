@@ -792,14 +792,16 @@ Show an indicator if the depth goes higher than 1."
 mouse-1: Display minor modes menu"
              local-map ,minions-mode-line-minor-modes-map)
             ,sep)
-        `((:propertize ("" ,(if (boundp 'mode-line-minor-modes)
-                                mode-line-minor-modes
-                              minor-mode-alist))
-           face ,face
-           mouse-face ,mouse-face
-           help-echo ,help-echo
-           local-map ,mode-line-minor-mode-keymap)
-          ,sep)))))
+        (if (boundp 'mode-line-minor-modes)
+            (let ((modes (format-mode-line mode-line-minor-modes)))
+              (add-face-text-property 0 (length modes) face t modes)
+              (list modes sep))
+          `((:propertize ("" minor-mode-alist)
+             face ,face
+             mouse-face ,mouse-face
+             help-echo ,help-echo
+             local-map ,mode-line-minor-mode-keymap)
+            ,sep))))))
 
 
 ;;
