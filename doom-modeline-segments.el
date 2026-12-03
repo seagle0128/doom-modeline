@@ -3146,27 +3146,20 @@ mouse-1: Toggle Debug on Quit"
 
 
 ;;
-;; PDF pages
+;; Reader Pages
 ;;
 
+;; PDF
 (defvar-local doom-modeline--pdf-pages nil)
 (defun doom-modeline-update-pdf-pages ()
   "Update PDF pages."
   (setq doom-modeline--pdf-pages
-        (format "  P%d/%d "
+        (format "  P%d/P%d "
                 (or (eval `(pdf-view-current-page)) 0)
                 (pdf-cache-number-of-pages))))
 (add-hook 'pdf-view-after-change-page-hook #'doom-modeline-update-pdf-pages)
 
-(doom-modeline-def-segment pdf-pages
-  "Display PDF pages."
-  doom-modeline--pdf-pages)
-
-
-;;
-;; Reader Pages
-;;
-
+;; Emacs reader
 (defvar-local doom-modeline--reader-pages nil)
 (defun doom-modeline-update-reader-pages ()
   "Update Emacs Reader document pages."
@@ -3181,29 +3174,33 @@ mouse-1: Toggle Debug on Quit"
             (add-hook 'post-command-hook
                       #'doom-modeline-update-reader-pages nil t)))
 
-(doom-modeline-def-segment reader-pages
-  "Display Emacs Reader document pages."
-  doom-modeline--reader-pages)
-
-
+;; PDF pages (`pdf-view-mode'), Emacs Reader pages (`reader-mode') and
+;; EMuReader pages (`emureader-mode') share one segment.  Each backend's
+;; own cache is read; `cond' dispatches on buffer mode or variable.
 ;;
-;; EMuReader Pages
-;;
-
 ;; EMuReader applies page changes on its own asynchronous command queue
 ;; and forces redisplay itself, so no `post-command-hook' cache can stay
-;; fresh.  The page number is tracked per window, and Emacs temporarily
+;; fresh.  Its page number is tracked per window, and Emacs temporarily
 ;; selects the window being redisplayed when evaluating mode-line `:eval'
 ;; forms, so read EMuReader's own per-window cache at render time.
 ;; `emureader-current-doc-pagenumber' only reads a window parameter; no
 ;; expensive work happens on the redisplay path.
-(doom-modeline-def-segment emureader-pages
-  "Display EMuReader document pages."
-  (when (and (bound-and-true-p emureader-current-doc-pagecount)
-             (fboundp 'emureader-current-doc-pagenumber))
-    (format "  P%d/P%d "
-            (or (emureader-current-doc-pagenumber) 0)
-            emureader-current-doc-pagecount)))
+(doom-modeline-def-segment reader-pages
+  "Display document page number for PDF, Emacs Reader or EMuReader."
+  (cond
+   ;; EMuReader
+   ((derived-mode-p 'emureader-mode)
+    (when (and (bound-and-true-p emureader-current-doc-pagecount)
+               (fboundp 'emureader-current-doc-pagenumber))
+      (format "  P%d/P%d "
+              (or (emureader-current-doc-pagenumber) 0)
+              emureader-current-doc-pagecount)))
+   ;; Emacs Reader
+   ((derived-mode-p 'reader-mode)
+    doom-modeline--reader-pages)
+   ;; PDF
+   ((derived-mode-p 'pdf-view-mode)
+    doom-modeline--pdf-pages)))
 
 ;;
 ;; `mu4e' notifications
