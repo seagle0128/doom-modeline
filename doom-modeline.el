@@ -128,7 +128,7 @@
   '(compilation objed-state misc-info battery debug minor-modes input-method indent-info buffer-encoding major-mode time))
 
 (doom-modeline-def-modeline 'pdf
-  '(bar window-number modals matches buffer-info pdf-pages reader-pages emureader-pages)
+  '(bar window-number modals matches buffer-info emureader-pages pdf-pages reader-pages)
   '(compilation misc-info major-mode process vcs time))
 
 (doom-modeline-def-modeline 'org-src
@@ -184,9 +184,9 @@ If DEFAULT is non-nil, set the default mode-line for all buffers."
     (dashboard-mode       . dashboard)
     (Info-mode            . info)
     (image-mode           . media)
+    (emureader-mode       . pdf)
     (pdf-view-mode        . pdf)
     (reader-mode          . pdf)
-    (emureader-mode       . pdf)
     (org-src-mode         . org-src)
     (package-menu-mode    . package)
     (paradox-menu-mode    . package)

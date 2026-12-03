@@ -3176,7 +3176,10 @@ mouse-1: Toggle Debug on Quit"
                 (or reader-current-doc-pagecount 0))))
 
 (add-hook 'reader-mode-hook
-          (lambda () (add-hook 'post-command-hook #'doom-modeline-update-reader-pages nil t)))
+          (lambda ()
+            (doom-modeline-update-reader-pages)
+            (add-hook 'post-command-hook
+                      #'doom-modeline-update-reader-pages nil t)))
 
 (doom-modeline-def-segment reader-pages
   "Display Emacs Reader document pages."
@@ -3187,25 +3190,20 @@ mouse-1: Toggle Debug on Quit"
 ;; EMuReader Pages
 ;;
 
-(defvar-local doom-modeline--emureader-pages nil)
-(defun doom-modeline-update-emureader-pages ()
-  "Update EMuReader document pages."
-  (setq doom-modeline--emureader-pages
-        (when (and (bound-and-true-p emureader-current-doc-pagecount)
-                   (fboundp 'emureader-current-doc-pagenumber))
-          (format "  P%d/P%d "
-                  (or (emureader-current-doc-pagenumber) 0)
-                  emureader-current-doc-pagecount))))
-
-(add-hook 'emureader-mode-hook
-          (lambda ()
-            (doom-modeline-update-emureader-pages)
-            (add-hook 'post-command-hook
-                      #'doom-modeline-update-emureader-pages nil t)))
-
+;; EMuReader applies page changes on its own asynchronous command queue
+;; and forces redisplay itself, so no `post-command-hook' cache can stay
+;; fresh.  The page number is tracked per window, and Emacs temporarily
+;; selects the window being redisplayed when evaluating mode-line `:eval'
+;; forms, so read EMuReader's own per-window cache at render time.
+;; `emureader-current-doc-pagenumber' only reads a window parameter; no
+;; expensive work happens on the redisplay path.
 (doom-modeline-def-segment emureader-pages
   "Display EMuReader document pages."
-  doom-modeline--emureader-pages)
+  (when (and (bound-and-true-p emureader-current-doc-pagecount)
+             (fboundp 'emureader-current-doc-pagenumber))
+    (format "  P%d/P%d "
+            (or (emureader-current-doc-pagenumber) 0)
+            emureader-current-doc-pagecount)))
 
 ;;
 ;; `mu4e' notifications
