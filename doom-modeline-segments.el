@@ -808,13 +808,11 @@ mouse-1: Display minor modes menu"
 ;; VCS
 ;;
 
-(defun doom-modeline-vcs-icon (icon &optional unicode text face icon-set)
+(defun doom-modeline-vcs-icon (icon &optional unicode text face)
   "Displays the vcs ICON with FACE and VOFFSET.
 
-UNICODE and TEXT are fallbacks.
-ICON-SET is the nerd-icons set ICON belongs to, `devicon' by default."
-  (doom-modeline-icon (or icon-set 'devicon) (and doom-modeline-vcs-icon icon)
-                      unicode text :face face))
+UNICODE and TEXT are fallbacks."
+  (doom-modeline-icon 'devicon (and doom-modeline-vcs-icon icon) unicode text :face face))
 
 (defvar-local doom-modeline--in-git-worktree-p nil)
 (defun doom-modeline--in-git-worktree-p ()
@@ -848,7 +846,8 @@ ICON-SET is the nerd-icons set ICON belongs to, `devicon' by default."
                        ((eq state 'needs-update)
                         (doom-modeline-vcs-icon "nf-dev-git_pull_request" "⬇" "!" 'doom-modeline-warning))
                        ((memq state '(removed conflict unregistered))
-                        (doom-modeline-icon 'octicon "nf-oct-alert" "⚠" "!" :face 'doom-modeline-urgent))
+                        (doom-modeline-icon 'octicon (and doom-modeline-vcs-icon "nf-oct-alert")
+                                            "⚠" "!" :face 'doom-modeline-urgent))
                        (t (doom-modeline-vcs-icon "nf-dev-git_branch" "" "@" 'doom-modeline-info))))
            (str (or (and vc-display-status
                          (functionp doom-modeline-vcs-display-function)
@@ -914,9 +913,9 @@ ICON-SET is the nerd-icons set ICON belongs to, `devicon' by default."
       (let ((sep (doom-modeline-spc))
             (vsep (doom-modeline-vspc))
             (worktree-indicator (when doom-modeline--in-git-worktree-p
-                                  (doom-modeline-vcs-icon "nf-cod-worktree" "⑆" "WT"
-                                                          'doom-modeline-warning
-                                                          'codicon))))
+                                  (doom-modeline-icon
+                                   'octicon (and doom-modeline-vcs-icon "nf-cod-worktree")
+                                   "⑆" "WT" :face 'doom-modeline-warning))))
         (concat sep
                 (propertize (concat
                              (doom-modeline-display-icon .icon)
