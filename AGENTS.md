@@ -1,12 +1,12 @@
 # AGENTS.md
 
 Pure Elisp Emacs package (a mode-line replacement). Four root source files, no Cask, no build step beyond Eask.
-The real version lives in the `doom-modeline.el` header (4.3.0); `Eask` still says `0.1.0`, so every eask command warns about the mismatch.
+The real version lives in the `doom-modeline.el` header (4.3.1); `Eask` still says `0.1.0`, so every eask command warns about the mismatch.
 
 ## Commands
 
 ```bash
-eask test ert-runner                                   # full suite; green = "108 tests, 1 expected failures"
+eask test ert-runner                                   # full suite; green = "168 tests, 1 expected failures"
 eask test ert-runner test/doom-modeline-env-test.el    # one test file
 eask compile                                           # byte-compiles the 4 root *.el only
 eask package                                           # dist/doom-modeline-<ver>.tar, root *.el only
@@ -14,6 +14,7 @@ emacs -Q --batch -l scripts/lint-segments.el -- doom-modeline-segments.el
 ```
 
 - `eask exec ert-runner` fails (`ert-runner: command not found`). Use `eask test ert-runner`.
+- On a first-ever run the test command can install ert-runner into `~/.eask` and then fail to `require` it; run it again.
 - ert-runner has no `-s/--selector`, and eask rejects unknown flags. For a single test, load it and pass an ERT selector:
   ```bash
   eask eval '(progn (require (quote ert)) (require (quote eieio))
