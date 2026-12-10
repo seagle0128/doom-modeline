@@ -914,7 +914,7 @@ UNICODE and TEXT are fallbacks."
             (vsep (doom-modeline-vspc))
             (worktree-indicator (when doom-modeline--in-git-worktree-p
                                   (doom-modeline-icon
-                                   'octicon (and doom-modeline-vcs-icon "nf-cod-worktree")
+                                   'codicon (and doom-modeline-vcs-icon "nf-cod-worktree")
                                    "⑆" "WT" :face 'doom-modeline-warning))))
         (concat sep
                 (propertize (concat
