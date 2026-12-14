@@ -71,11 +71,12 @@ per-window state at render time."
         (set-window-buffer win buf)
         (cl-letf (((symbol-function 'emureader-current-doc-pagenumber)
                    (lambda (&optional _window) page)))
-          (should (string-match-p "P2/P100" (doom-modeline-reader-pages-test--render win)))
+          ;; Exact format, spaces included: "  P<current>/P<total> ".
+          (should (string= "  P2/P100 " (doom-modeline-reader-pages-test--render win)))
           ;; EMuReader updates its own page state and forces redisplay,
           ;; with no `post-command-hook' and no `doom-modeline-update-*' call.
           (setq page 5)
-          (should (string-match-p "P5/P100" (doom-modeline-reader-pages-test--render win)))
+          (should (string= "  P5/P100 " (doom-modeline-reader-pages-test--render win)))
           (should-not (string-match-p "P2/P100" (doom-modeline-reader-pages-test--render win))))))))
 
 (ert-deftest doom-modeline-reader-pages/emureader-per-window-page ()
