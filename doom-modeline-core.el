@@ -2009,6 +2009,53 @@ automatically invalidates it."
         (setq doom-modeline--project-root-abbrev-cache (cons key abbrev))
         abbrev))))
 
+(defun doom-modeline--file-relative-name (file dir)
+  "Return FILE relative to DIR without probing the local filesystem.
+
+FILE may have been stripped of its TRAMP prefix by `file-local-name'.  When DIR
+is a remote name, restore FILE's prefix from DIR before relativizing:
+`file-relative-name' probes the filesystem named by its first argument to
+decide case sensitivity, and a stripped remote path makes that probe hit
+unrelated local directories.  On macOS a path like \"/home/...\" resolves
+through an `autofs' mount, stalling redisplay for tens of milliseconds.
+
+Both names come from the same buffer and project, hence the same connection."
+  (let ((prefix (file-remote-p dir)))
+    (if (and prefix
+             (file-name-absolute-p file)
+             (not (file-remote-p file)))
+        (file-relative-name (concat prefix file) dir)
+      (file-relative-name file dir))))
+
+(defun doom-modeline--shrink-path-prompt (path)
+  "Return a cons of (BASE . DIR) for PATH, like `shrink-path-prompt'.
+
+Unlike `shrink-path-prompt', do not abbreviate or stat PATH.  That function
+calls `abbreviate-file-name' and `file-directory-p', which probe the local
+filesystem; PATH may be the local name of a remote file, where such probes
+stall on an `autofs' mount and can never succeed.  The home prefix is
+replaced by `shrink-path--dirs-internal' itself, so the result is unchanged
+for ordinary local paths."
+  (let* ((path (or path default-directory))
+         ;; Bind handlers so a remote name is expanded syntactically instead
+         ;; of loading TRAMP; callers pass names already stripped by
+         ;; `file-local-name'.
+         (full (let ((file-name-handler-alist nil)) (expand-file-name path)))
+         (shrunk (if (equal full "/") "/" (shrink-path--dirs-internal full)))
+         (split (split-string shrunk "/" t))
+         (dir (or (car (last split)) "/")))
+    (cons (if (equal dir "/")
+              ""
+            ;; SHRUNK is BASE + DIR + "/"; avoid `string-remove-suffix' so
+            ;; this does not need `subr-x' at runtime.
+            (let ((suffix (concat dir "/")))
+              (if (and (>= (length shrunk) (length suffix))
+                       (string= suffix (substring shrunk (- (length shrunk)
+                                                           (length suffix)))))
+                  (substring shrunk 0 (- (length shrunk) (length suffix)))
+                shrunk)))
+          dir)))
+
 (defun doom-modeline--format-buffer-file-name ()
   "Get and format the buffer file name."
   (let ((buffer-file-name (file-local-name
@@ -2022,8 +2069,15 @@ automatically invalidates it."
 Prefer Emacs' cached `buffer-file-truename' of the base buffer, which is
 resolved at find-file time, over a synchronous `file-truename' call.  This
 keeps filesystem I/O off the redisplay path on cold starts; fall back to
-`file-truename' only when the cached value is unavailable."
+`file-truename' only when the cached value is unavailable.
+
+B-F-N is the local name of a remote file, so a remote buffer is never
+resolved with `file-truename': that would stat unrelated local directories
+(a stripped \"/home/...\" path on macOS hits an `autofs' mount and stalls) and
+cannot return the remote truename anyway.  Emacs resolves the cached truename
+over the connection; when it is missing, the name itself is the best value."
   (let* ((base (buffer-base-buffer))
+         (buffer (or base (current-buffer)))
          ;; Emacs caches the truename at find-file time.  Reading it is O(1);
          ;; `file-truename' performs synchronous symlink resolution (~11us).
          ;; Only trust the cached value when B-F-N is the genuine file name;
@@ -2032,9 +2086,13 @@ keeps filesystem I/O off the redisplay path on cold starts; fall back to
          (genuine-name-p (eq doom-modeline-buffer-file-name-function #'identity))
          (cached-truename (and genuine-name-p
                                (buffer-local-value 'buffer-file-truename
-                                                   (or base (current-buffer)))))
+                                                   buffer)))
+         (remote (file-remote-p (buffer-local-value 'buffer-file-name
+                                                    buffer)))
          (truename (file-local-name
-                    (or cached-truename (file-truename b-f-n) ""))))
+                    (or cached-truename
+                        (if remote b-f-n (file-truename b-f-n))
+                        ""))))
     (or (and doom-modeline-buffer-file-truename-function
              (funcall doom-modeline-buffer-file-truename-function truename))
         truename)))
@@ -2075,42 +2133,45 @@ are not covered; Emacs' own `buffer-file-truename' update is.")
         ;; a mode-line string in place (the RHS measurement copies first,
         ;; but this function is also public).
         (copy-sequence (cdr cached))
-      (let* ((buffer-file-name (doom-modeline--format-buffer-file-name))
-             (buffer-file-truename
-              (doom-modeline--format-buffer-file-truename buffer-file-name))
+      ;; Do not bind `buffer-file-name'/`buffer-file-truename' here: those
+      ;; are buffer-local variables, and shadowing them would hide the real
+      ;; (possibly remote) values from `doom-modeline--format-buffer-file-truename'.
+      (let* ((stripped-file-name (doom-modeline--format-buffer-file-name))
+             (stripped-truename
+              (doom-modeline--format-buffer-file-truename stripped-file-name))
              (file-name
               (pcase doom-modeline-buffer-file-name-style
                 ('auto
                  (if (doom-modeline-project-p)
-                     (doom-modeline--buffer-file-name buffer-file-name buffer-file-truename 'shrink 'shrink 'hide)
+                     (doom-modeline--buffer-file-name stripped-file-name stripped-truename 'shrink 'shrink 'hide)
                    (propertize (buffer-name) 'face 'doom-modeline-buffer-file)))
                 ('truncate-upto-project
-                 (doom-modeline--buffer-file-name buffer-file-name buffer-file-truename 'shrink))
+                 (doom-modeline--buffer-file-name stripped-file-name stripped-truename 'shrink))
                 ('truncate-from-project
-                 (doom-modeline--buffer-file-name buffer-file-name buffer-file-truename nil 'shrink))
+                 (doom-modeline--buffer-file-name stripped-file-name stripped-truename nil 'shrink))
                 ('truncate-with-project
-                 (doom-modeline--buffer-file-name buffer-file-name buffer-file-truename 'shrink 'shrink 'hide))
+                 (doom-modeline--buffer-file-name stripped-file-name stripped-truename 'shrink 'shrink 'hide))
                 ('truncate-except-project
-                 (doom-modeline--buffer-file-name buffer-file-name buffer-file-truename 'shrink 'shrink))
+                 (doom-modeline--buffer-file-name stripped-file-name stripped-truename 'shrink 'shrink))
                 ('truncate-upto-root
-                 (doom-modeline--buffer-file-name-truncate buffer-file-name buffer-file-truename))
+                 (doom-modeline--buffer-file-name-truncate stripped-file-name stripped-truename))
                 ('truncate-all
-                 (doom-modeline--buffer-file-name-truncate buffer-file-name buffer-file-truename t))
+                 (doom-modeline--buffer-file-name-truncate stripped-file-name stripped-truename t))
                 ('truncate-nil
-                 (doom-modeline--buffer-file-name buffer-file-name buffer-file-truename))
+                 (doom-modeline--buffer-file-name stripped-file-name stripped-truename))
                 ('relative-to-project
-                 (doom-modeline--buffer-file-name-relative buffer-file-name buffer-file-truename))
+                 (doom-modeline--buffer-file-name-relative stripped-file-name stripped-truename))
                 ('relative-from-project
-                 (doom-modeline--buffer-file-name buffer-file-name buffer-file-truename nil nil 'hide))
+                 (doom-modeline--buffer-file-name stripped-file-name stripped-truename nil nil 'hide))
                 ('file-name
-                 (propertize (file-name-nondirectory buffer-file-name)
+                 (propertize (file-name-nondirectory stripped-file-name)
                              'face 'doom-modeline-buffer-file))
                 ('file-name-with-project
                  (format "%s|%s"
                          (propertize (file-name-nondirectory
                                       (directory-file-name (file-local-name (doom-modeline-project-root))))
                                      'face 'doom-modeline-project-dir)
-                         (propertize (file-name-nondirectory buffer-file-name)
+                         (propertize (file-name-nondirectory stripped-file-name)
                                      'face 'doom-modeline-buffer-file)))
                 ('project
                  (propertize (file-name-nondirectory
@@ -2120,8 +2181,8 @@ are not covered; Emacs' own `buffer-file-truename' update is.")
                  (propertize (buffer-name) 'face 'doom-modeline-buffer-file))))
              (result (propertize file-name
                                  'mouse-face 'mode-line-highlight
-                                 'help-echo (concat buffer-file-truename
-                                                    (unless (string= (file-name-nondirectory buffer-file-truename)
+                                 'help-echo (concat stripped-truename
+                                                    (unless (string= (file-name-nondirectory stripped-truename)
                                                                      (buffer-name))
                                                       (concat "\n" (buffer-name)))
                                                     "\nmouse-1: Previous buffer\nmouse-3: Next buffer")
@@ -2133,7 +2194,8 @@ are not covered; Emacs' own `buffer-file-truename' update is.")
   "Propertize file name that truncates every dir along path.
 
 If TRUNCATE-TAIL is t also truncate the parent directory of the file."
-  (let ((dirs (shrink-path-prompt (file-name-directory true-file-path))))
+  (let ((dirs (doom-modeline--shrink-path-prompt
+               (file-name-directory (file-local-name true-file-path)))))
     (if (null dirs)
         (propertize (buffer-name) 'face 'doom-modeline-buffer-file)
       (let ((dirname (car dirs))
@@ -2149,11 +2211,14 @@ If TRUNCATE-TAIL is t also truncate the parent directory of the file."
   "Propertize file name showing directories relative to project's root only.
 
 If INCLUDE-PROJECT is non-nil, the project path will be included."
-  (let ((root (file-local-name (doom-modeline-project-root))))
+  ;; Keep ROOT remote: `doom-modeline--file-relative-name' restores the
+  ;; TRAMP prefix on the stripped file name so the comparison stays lexical.
+  (let ((root (doom-modeline-project-root)))
     (if (null root)
         (propertize (buffer-name) 'face 'doom-modeline-buffer-file)
-      (let ((relative-dirs (file-relative-name (file-name-directory true-file-path)
-                                               (if include-project (concat root "../") root))))
+      (let ((relative-dirs (doom-modeline--file-relative-name
+                            (file-name-directory true-file-path)
+                            (if include-project (concat root "../") root))))
         (and (equal "./" relative-dirs) (setq relative-dirs ""))
         (concat (propertize relative-dirs 'face 'doom-modeline-buffer-path)
                 (propertize (file-name-nondirectory true-file-path)
@@ -2183,7 +2248,9 @@ If HIDE-PROJECT-ROOT-PARENT is non-nil will hide project root parent.
 
 Example:
   ~/Projects/FOSS/emacs/lisp/comint.el => emacs/lisp/comint.el"
-  (let ((project-root (file-local-name (doom-modeline-project-root))))
+  ;; Keep ROOT remote: the relative part is computed from the stripped file
+  ;; name, and `doom-modeline--file-relative-name' restores its TRAMP prefix.
+  (let ((project-root (doom-modeline-project-root)))
     (concat
      ;; Project root parent
      (unless hide-project-root-parent
@@ -2193,8 +2260,14 @@ Example:
           (if (and truncate-project-root-parent
                    (not (string-empty-p root-path-parent))
                    (not (string= root-path-parent "/")))
-              (shrink-path--dirs-internal root-path-parent t)
-            (abbreviate-file-name root-path-parent))
+              ;; Truncate the stripped name: the remote prefix is not part of
+              ;; the displayed path.
+              (shrink-path--dirs-internal
+               (file-local-name root-path-parent) t)
+            ;; `abbreviate-file-name' on the remote name is a cheap, lexical
+            ;; no-op; abbreviating the stripped name would probe the local
+            ;; filesystem (macOS autofs /home stalls).
+            (file-local-name (abbreviate-file-name root-path-parent)))
           'face 'doom-modeline-project-parent-dir)))
      ;; Project directory
      (propertize
@@ -2202,7 +2275,7 @@ Example:
       'face 'doom-modeline-project-dir)
      ;; relative path
      (propertize
-      (when-let* ((relative-path (file-relative-name
+      (when-let* ((relative-path (doom-modeline--file-relative-name
                                   (or (file-name-directory
                                        (if doom-modeline-buffer-file-true-name
                                            true-file-path file-path))

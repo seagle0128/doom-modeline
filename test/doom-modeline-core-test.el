@@ -419,6 +419,135 @@ from disk and re-run major mode, which is unnecessary for a mode-line value."
                 "project/relative/test.txt")))))
 
 ;;
+;; Tests for remote TRAMP file names (#861)
+;;
+
+(defun doom-modeline-core-test--render-file-name (style file root)
+  "Render `doom-modeline-buffer-file-name' for FILE in project ROOT.
+STYLE is `doom-modeline-buffer-file-name-style'.  Returns the plain text."
+  (let ((doom-modeline-buffer-file-name-style style)
+        (doom-modeline-buffer-file-name-function #'identity)
+        (doom-modeline-buffer-file-truename-function #'identity)
+        (doom-modeline-buffer-file-true-name nil))
+    (with-temp-buffer
+      (setq buffer-file-name file
+            buffer-file-truename file
+            default-directory (file-name-directory file)
+            doom-modeline--project-root root
+            doom-modeline--buffer-file-name-format-cache nil)
+      (substring-no-properties (doom-modeline-buffer-file-name)))))
+
+(ert-deftest doom-modeline--file-relative-name/restores-remote-prefix ()
+  "A stripped file name is relativized on the project's connection.
+The first argument must stay remote: `file-relative-name' probes the
+filesystem it names, and the local name of a TRAMP file makes that probe
+hit the local disk instead (macOS `autofs' mounts stall for tens of ms)."
+  (let ((seen nil))
+    (cl-letf (((symbol-function 'file-relative-name)
+               (lambda (file dir) (push (cons file dir) seen) "src/")))
+      (should (equal "src/"
+                     (doom-modeline--file-relative-name
+                      "/home/user/repo/src/" "/ssh:host:/home/user/repo/")))
+      (should (equal "/ssh:host:/home/user/repo/src/" (caar seen)))
+      ;; Local directories are passed through unchanged.
+      (doom-modeline--file-relative-name "/home/user/repo/src/" "/home/user/repo/")
+      (should (equal "/home/user/repo/src/" (caar seen)))
+      ;; A relative first argument is never prefixed.
+      (doom-modeline--file-relative-name "./" "/ssh:host:/home/user/repo/")
+      (should (equal "./" (caar seen)))
+      ;; An already-remote first argument is not prefixed twice.
+      (doom-modeline--file-relative-name
+       "/ssh:host:/home/user/repo/src/" "/ssh:host:/home/user/repo/")
+      (should (equal "/ssh:host:/home/user/repo/src/" (caar seen))))))
+
+(ert-deftest doom-modeline--shrink-path-prompt/matches-shrink-path ()
+  "The probe-free prompt helper renders like `shrink-path-prompt'.
+Kept in sync so replacing the abbreviating implementation does not change
+any display."
+  (dolist (path (list "/"
+                      "/tmp/"
+                      "/tmp/a/b/c/"
+                      (file-name-as-directory (expand-file-name "~"))
+                      (expand-file-name "~/a/b/")))
+    (should (equal (doom-modeline--shrink-path-prompt path)
+                   (shrink-path-prompt path)))))
+
+(ert-deftest doom-modeline-buffer-file-name/remote-renders-like-local ()
+  "A remote TRAMP file renders exactly like the same path on local disk."
+  (dolist (style '(auto
+                   relative-from-project
+                   relative-to-project
+                   truncate-upto-project
+                   truncate-with-project
+                   truncate-upto-root
+                   truncate-all
+                   truncate-nil))
+    (let ((local (doom-modeline-core-test--render-file-name
+                  style "/tmp/dm861/repo/src/a.el" "/tmp/dm861/repo/"))
+          (remote (doom-modeline-core-test--render-file-name
+                   style "/ssh:host:/tmp/dm861/repo/src/a.el"
+                   "/ssh:host:/tmp/dm861/repo/")))
+      (should (equal local remote)))))
+
+(ert-deftest doom-modeline-buffer-file-name/remote-avoids-local-probes ()
+  "Remote names are formatted without stat-ing stripped local paths.
+Regression for #861: `file-truename', `file-directory-p' and the first
+argument of `file-relative-name' probed the local filesystem when given the
+`file-local-name' of a TRAMP name; macOS `autofs' `/home' mounts stall for
+tens of milliseconds."
+  (let ((seen nil)
+        (orig (symbol-function 'file-relative-name)))
+    (cl-letf (((symbol-function 'file-truename)
+               (lambda (&rest _) (error "file-truename on a stripped path")))
+              ((symbol-function 'file-directory-p)
+               (lambda (&rest _) (error "directory probe on a stripped path")))
+              ((symbol-function 'file-relative-name)
+               (lambda (file dir) (push file seen) (funcall orig file dir))))
+      (should (equal "repo/src/a.el"
+                     (doom-modeline-core-test--render-file-name
+                      'relative-from-project
+                      "/ssh:host:/tmp/dm861/repo/src/a.el"
+                      "/ssh:host:/tmp/dm861/repo/")))
+      (should (equal "repo/s/a.el"
+                     (doom-modeline-core-test--render-file-name
+                      'auto
+                      "/ssh:host:/tmp/dm861/repo/src/a.el"
+                      "/ssh:host:/tmp/dm861/repo/")))
+      ;; Truncating styles used to stat the stripped path via
+      ;; `shrink-path-prompt' (`file-directory-p') and `abbreviate-file-name'.
+      (should (equal "/t/d/r/src/a.el"
+                     (doom-modeline-core-test--render-file-name
+                      'truncate-upto-root
+                      "/ssh:host:/tmp/dm861/repo/src/a.el"
+                      "/ssh:host:/tmp/dm861/repo/"))))
+    (should seen)
+    (dolist (file seen)
+      (should (string-prefix-p "/ssh:host:/tmp/dm861/repo/" file)))))
+
+(ert-deftest doom-modeline-buffer-file-name/remote-uncached-truename ()
+  "An uncached remote truename is not resolved on the local filesystem.
+Regression: `doom-modeline-buffer-file-name' used to bind the buffer-local
+`buffer-file-name' while formatting, hiding the remote name from the truename
+formatter; the fallback then called `file-truename' on the stripped local
+name (a macOS `autofs' stall, and never the remote truename)."
+  (dolist (name-fn (list #'identity (lambda (name) name)))
+    (let ((doom-modeline-buffer-file-name-style 'relative-from-project)
+          (doom-modeline-buffer-file-name-function name-fn)
+          (doom-modeline-buffer-file-truename-function #'identity)
+          (calls 0))
+      (with-temp-buffer
+        (setq buffer-file-name "/ssh:host:/tmp/dm861/repo/src/a.el"
+              buffer-file-truename nil
+              default-directory "/ssh:host:/tmp/dm861/repo/src/"
+              doom-modeline--project-root "/ssh:host:/tmp/dm861/repo/"
+              doom-modeline--buffer-file-name-format-cache nil)
+        (cl-letf (((symbol-function 'file-truename)
+                   (lambda (&rest _) (setq calls (1+ calls)) "/local/result")))
+          (should (equal "repo/src/a.el"
+                         (substring-no-properties (doom-modeline-buffer-file-name))))
+          (should (= calls 0)))))))
+
+;;
 ;; Tests for `doom-modeline--format-buffer-file-truename' truename caching (P1')
 ;;
 
@@ -484,6 +613,39 @@ When B-F-N may be rewritten, resolve it directly as the original code did."
                                                     (buffer-base-buffer))))))
             (kill-buffer ind)))
       (kill-buffer))))
+
+(ert-deftest doom-modeline-format-truename/remote-skips-local-resolution ()
+  "A remote buffer's stripped name is never resolved with `file-truename'.
+Regression for #861: resolving the local name of a TRAMP file stats unrelated
+local directories (macOS `autofs' `/home' stalls) and cannot return the remote
+truename.  The cached truename is used when present; otherwise the name itself."
+  (let ((doom-modeline-buffer-file-name-function #'identity)
+        (doom-modeline-buffer-file-truename-function #'identity)
+        (calls 0))
+    (with-temp-buffer
+      (setq buffer-file-name "/ssh:host:/home/user/repo/a.el"
+            buffer-file-truename nil)
+      (cl-letf (((symbol-function 'file-truename)
+                 (lambda (&rest _) (setq calls (1+ calls)) "/local/result")))
+        (should (equal "/home/user/repo/a.el"
+                       (doom-modeline--format-buffer-file-truename
+                        "/home/user/repo/a.el")))
+        (should (= calls 0))))))
+
+(ert-deftest doom-modeline-format-truename/remote-uses-cached-truename ()
+  "The cached remote truename is used without a local `file-truename'."
+  (let ((doom-modeline-buffer-file-name-function #'identity)
+        (doom-modeline-buffer-file-truename-function #'identity)
+        (calls 0))
+    (with-temp-buffer
+      (setq buffer-file-name "/ssh:host:/home/user/repo/a.el"
+            buffer-file-truename "/ssh:host:/home/user/repo/real.el")
+      (cl-letf (((symbol-function 'file-truename)
+                 (lambda (&rest _) (setq calls (1+ calls)) "/local/result")))
+        (should (equal "/home/user/repo/real.el"
+                       (doom-modeline--format-buffer-file-truename
+                        "/home/user/repo/a.el")))
+        (should (= calls 0))))))
 
 (ert-deftest doom-modeline-format-truename/truename-function-applied ()
   "The custom truename function still post-processes the result."
