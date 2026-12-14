@@ -1403,6 +1403,36 @@ Each element is (NAME . ((lhs-segments...) (rhs-segments...))).")
             ((error "%s is not a valid segment" seg))))
     (nreverse forms)))
 
+(defvar doom-modeline--string-search
+  (if (fboundp 'string-search) #'string-search #'string-match-p)
+  "Literal substring search used by `doom-modeline--escape-percent'.
+`string-search' is a primitive from Emacs 28 on; `string-match-p' is the
+portable fallback.  Both return nil or a position, and 0 is non-nil, so the
+result can be treated as a boolean.")
+
+(defun doom-modeline--escape-percent (text)
+  "Return TEXT with every literal `%' doubled for mode-line redisplay.
+
+`doom-modeline-def-modeline' pre-renders the RHS with `format-mode-line', which
+turns `%%' into a literal `%'.  Redisplay scans the returned string for
+%-constructs once more, so a remaining `%' would be consumed together with the
+character after it.  Doubling it keeps text like \"50%\" intact.
+
+Text properties are preserved, including those carried by the escaped
+characters."
+  (if (not (funcall doom-modeline--string-search "%" text))
+      text
+    (let ((start 0)
+          (pieces nil)
+          (pos (funcall doom-modeline--string-search "%" text)))
+      (while pos
+        (push (substring text start pos) pieces)
+        (push (apply #'propertize "%%" (text-properties-at pos text)) pieces)
+        (setq start (1+ pos)
+              pos (funcall doom-modeline--string-search "%" text start)))
+      (push (substring text start) pieces)
+      (apply #'concat (nreverse pieces)))))
+
 (defun doom-modeline-def-modeline (name lhs &optional rhs)
   "Define a modeline format and byte-compiles it.
 NAME is a symbol to identify it (used by `doom-modeline' for retrieval).
@@ -1464,7 +1494,9 @@ Example:
                 ;; Return the already-rendered string instead of RHS-FORMS.
                 ;; Returning the forms made Emacs evaluate every RHS segment
                 ;; a second time (once here for width, once at display time).
-                rhs-str)))
+                ;; Escape literal `%' left by `format-mode-line': redisplay
+                ;; scans the returned string for %-constructs again.
+                (doom-modeline--escape-percent rhs-str))))
       (concat "Modeline:\n"
               (format "  %s\n  %s"
                       (prin1-to-string lhs)
@@ -1826,7 +1858,7 @@ The result is cached, keyed by the arguments and the relevant global options."
 
 (defun doom-modeline-display-text (text)
   "Display TEXT in mode-line."
-  (let ((text (string-replace "%" "%%" (or text ""))))
+  (let ((text (doom-modeline--escape-percent (or text ""))))
     (if (doom-modeline--active)
         text
       (doom-modeline-propertize-text text 'mode-line-inactive))))

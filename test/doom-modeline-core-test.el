@@ -652,6 +652,59 @@ When B-F-N may be rewritten, resolve it directly as the original code did."
             (should (equal (caddr def) '(major-mode time buffer-encoding)))))
       (setq doom-modeline--modelines nil))))
 
+(ert-deftest doom-modeline-def-modeline/rhs-literal-percent-survives-redisplay ()
+  "A literal `%' in a right-hand segment must not be eaten by redisplay.
+Regression: `doom-modeline-def-modeline' pre-renders the RHS with
+`format-mode-line', which turns `%%' into `%'; redisplay then reads that `%'
+as a construct and drops it with the following character.  Batch Emacs cannot
+run a real redisplay (`format-mode-line' returns an empty string there), so the
+test checks the escaped string that redisplay receives."
+  (let ((doom-modeline--modelines nil)
+        (doom-modeline--pixel-width-cache nil)
+        (doom-modeline--fn-alist
+         (cons '(rhs-percent-probe . ignore) doom-modeline--fn-alist)))
+    (cl-letf (((symbol-function 'format-mode-line)
+               ;; What the first pass produces for a segment whose text
+               ;; eventually reads "(50%)".
+               (lambda (&rest _) (propertize "(50%)" 'face 'bold)))
+              ((symbol-function 'doom-modeline-string-pixel-width)
+               (lambda (_s) 10)))
+      (doom-modeline-def-modeline 'test-rhs-percent nil '(rhs-percent-probe))
+      (let ((fmt (funcall (intern "doom-modeline-format--test-rhs-percent"))))
+        ;; The rendered string is escaped for the second pass ...
+        (should (string= "(50%%)" (nth 2 fmt)))
+        ;; ... including the text properties on the escaped characters.
+        (dolist (i '(0 3 4 5))
+          (should (eq 'bold (get-text-property i 'face (nth 2 fmt)))))))))
+
+(ert-deftest doom-modeline--escape-percent/round-trip ()
+  "Escaping doubles every literal percent and preserves properties."
+  (should (string= "50%%" (doom-modeline--escape-percent "50%")))
+  (should (string= "%%a%%b%%" (doom-modeline--escape-percent "%a%b%")))
+  (should (string= "plain" (doom-modeline--escape-percent "plain")))
+  (should (string= "" (doom-modeline--escape-percent "")))
+  (let ((escaped (doom-modeline--escape-percent
+                  (propertize "50%" 'face 'bold))))
+    (should (string= "50%%" escaped))
+    ;; Both copies of the percent keep the original character's properties.
+    (should (eq 'bold (get-text-property 2 'face escaped)))
+    (should (eq 'bold (get-text-property 3 'face escaped))))
+  ;; The portable fallback search (Emacs < 28) must behave identically.
+  (let ((doom-modeline--string-search #'string-match-p))
+    (should (string= "%%a%%b%%" (doom-modeline--escape-percent "%a%b%")))))
+
+(ert-deftest doom-modeline-display-text/escapes-percent-and-keeps-face ()
+  "`doom-modeline-display-text' escapes `%' without losing the text's face.
+The escaped percent keeps the face of the original character, so it does not
+fall back to the default mode-line face inside a propertized run."
+  (should (string= "50%%" (doom-modeline-display-text "50%")))
+  (should (string= "" (doom-modeline-display-text nil)))
+  (let ((text (doom-modeline-display-text
+               (propertize "50%" 'face 'doom-modeline-warning))))
+    (should (string= "50%%" text))
+    (should (eq 'doom-modeline-warning (get-text-property 2 'face text)))
+    (should (eq 'doom-modeline-warning (get-text-property 3 'face text)))))
+
 ;;
 ;; Tests for doom-modeline-add-segment
 ;;
