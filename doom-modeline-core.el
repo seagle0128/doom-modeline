@@ -248,7 +248,7 @@ It respects option `doom-modeline-icon'."
   :type 'boolean
   :group 'doom-modeline)
 
-(defcustom doom-modeline-time-live-icon t
+(defcustom doom-modeline-time-live-icon nil
   "Whether display the live icons of time.
 
 It respects option `doom-modeline-icon' and option `doom-modeline-time-icon'."
@@ -2051,7 +2051,7 @@ for ordinary local paths."
             (let ((suffix (concat dir "/")))
               (if (and (>= (length shrunk) (length suffix))
                        (string= suffix (substring shrunk (- (length shrunk)
-                                                           (length suffix)))))
+                                                            (length suffix)))))
                   (substring shrunk 0 (- (length shrunk) (length suffix)))
                 shrunk)))
           dir)))

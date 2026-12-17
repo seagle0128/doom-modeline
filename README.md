@@ -241,7 +241,7 @@ Run `M-x customize-group RET doom-modeline RET` or set the variables.
 
 ;; Whether display the live icons of time.
 ;; It respects option `doom-modeline-icon' and option `doom-modeline-time-icon'.
-(setq doom-modeline-time-live-icon t)
+(setq doom-modeline-time-live-icon nil)
 
 ;; Whether to use an analogue clock svg as the live time icon.
 ;; It respects options `doom-modeline-icon', `doom-modeline-time-icon', and `doom-modeline-time-live-icon'.
