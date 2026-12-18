@@ -1387,4 +1387,105 @@ constructs need to be evaluated here."
                  (lambda (text _face _map) text)))
         (should (string= (doom-modeline-eglot-code-actions) "CA2"))))))
 
+;; Evil state icon customization (issue #753)
+(defvar evil-state nil)
+(defvar evil-local-mode nil)
+
+(defmacro doom-modeline--with-fake-evil (state &rest body)
+  "Run BODY with evil state STATE and stubbed evil predicates."
+  (declare (indent 1))
+  `(let ((evil-local-mode t)
+         (evil-state ,state))
+     (cl-letf (((symbol-function 'evil-normal-state-p)
+                (lambda () (eq evil-state 'normal)))
+               ((symbol-function 'evil-emacs-state-p)
+                (lambda () (eq evil-state 'emacs)))
+               ((symbol-function 'evil-insert-state-p)
+                (lambda () (eq evil-state 'insert)))
+               ((symbol-function 'evil-motion-state-p)
+                (lambda () (eq evil-state 'motion)))
+               ((symbol-function 'evil-visual-state-p)
+                (lambda () (eq evil-state 'visual)))
+               ((symbol-function 'evil-operator-state-p)
+                (lambda () (eq evil-state 'operator)))
+               ((symbol-function 'evil-replace-state-p)
+                (lambda () (eq evil-state 'replace)))
+               ((symbol-function 'evil-state-property)
+                (lambda (_state prop &optional _noeval)
+                  (if (eq prop :tag) "N" "Normal"))))
+       ,@body)))
+
+(defmacro doom-modeline--capture-modal-args (&rest body)
+  "Run BODY and return the arguments passed to `doom-modeline--modal-icon'."
+  (declare (indent 0))
+  `(let (args)
+     (cl-letf (((symbol-function 'doom-modeline--modal-icon)
+                (lambda (&rest a) (setq args a) "icon")))
+       ,@body)
+     args))
+
+(ert-deftest doom-modeline--evil/uses-built-in-icons-by-default ()
+  (let ((doom-modeline-evil-icon-alist nil)
+        (doom-modeline-evil-icon-function nil))
+    (doom-modeline--with-fake-evil 'normal
+      (let ((args (doom-modeline--capture-modal-args
+                    (doom-modeline--evil))))
+        (should (equal (car args) "N"))
+        (should (equal (nth 3 args) "nf-md-alpha_n_circle"))
+        (should (equal (nth 4 args) "🅝"))
+        (should-not (nth 5 args))
+        (should-not (nth 6 args))))))
+
+(ert-deftest doom-modeline--evil/alist-overrides-icon-and-text ()
+  (let ((doom-modeline-evil-icon-alist
+         '((normal . (:icon "nf-custom" :unicode "X" :set faicon :text "CUSTOM"))))
+        (doom-modeline-evil-icon-function nil))
+    (doom-modeline--with-fake-evil 'normal
+      (let ((args (doom-modeline--capture-modal-args
+                    (doom-modeline--evil))))
+        (should (equal (car args) "CUSTOM"))
+        (should (equal (nth 3 args) "nf-custom"))
+        (should (equal (nth 4 args) "X"))
+        (should (eq (nth 5 args) 'faicon))
+        (should (eq (nth 6 args) t))))))
+
+(ert-deftest doom-modeline--evil/icon-function-can-change-at-runtime ()
+  (let ((doom-modeline-evil-icon-alist nil)
+        (doom-modeline-evil-icon-function
+         (lambda (_state) (list :icon "nf-first"))))
+    (doom-modeline--with-fake-evil 'normal
+      (should (equal (nth 3 (doom-modeline--capture-modal-args
+                             (doom-modeline--evil)))
+                     "nf-first"))
+      (setq doom-modeline-evil-icon-function
+            (lambda (state) (list :icon (format "nf-%s" state))))
+      (should (equal (nth 3 (doom-modeline--capture-modal-args
+                             (doom-modeline--evil)))
+                     "nf-normal")))))
+
+(ert-deftest doom-modeline--evil/falls-back-to-user-state ()
+  (let ((doom-modeline-evil-icon-alist nil)
+        (doom-modeline-evil-icon-function nil))
+    (doom-modeline--with-fake-evil 'weird
+      (let ((args (doom-modeline--capture-modal-args
+                    (doom-modeline--evil))))
+        (should (equal (nth 3 args) "nf-md-alpha_u_circle"))
+        (should (equal (nth 4 args) "🅤"))))))
+
+(ert-deftest doom-modeline--modal-icon/override-bypasses-modern-icon ()
+  (let ((doom-modeline-icon nil)
+        (doom-modeline-unicode-fallback t)
+        (doom-modeline-modal-icon t)
+        (doom-modeline-modal-modern-icon nil))
+    (should
+     (string=
+      (substring-no-properties
+       (doom-modeline--modal-icon "N" 'default "help" "nf-custom" "X" nil t))
+      "X"))
+    (should
+     (string=
+      (substring-no-properties
+       (doom-modeline--modal-icon "N" 'default "help" "nf-builtin" "I" nil nil))
+      "●"))))
+
 ;;; doom-modeline-core-test.el ends here

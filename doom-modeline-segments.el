@@ -2424,55 +2424,71 @@ mouse-1: Display Line and Column Mode Menu")
 ;; Modals (evil, overwrite, god, ryo and xah-fly-keys, etc.)
 ;;
 
-(defun doom-modeline--modal-icon (text face help-echo &optional icon unicode)
+(defun doom-modeline--modal-icon (text face help-echo &optional icon unicode
+                                        icon-set override)
   "Display the model icon with FACE and HELP-ECHO.
-TEXT is alternative if icon is not available."
-  (propertize (doom-modeline-icon
-               'mdicon
-               (and doom-modeline-modal-icon
-                    (or (and doom-modeline-modal-modern-icon icon)
-                        "nf-md-record"))
-               (or (and doom-modeline-modal-modern-icon unicode) "●")
-               text
-               :face (doom-modeline-face face))
-              'help-echo help-echo))
+TEXT is alternative if icon is not available.  ICON-SET defaults to
+`mdicon'.  When OVERRIDE is non-nil, ICON and UNICODE are used even if
+`doom-modeline-modal-modern-icon' is nil."
+  (let ((modern (or override doom-modeline-modal-modern-icon)))
+    (propertize (doom-modeline-icon
+                 (or icon-set 'mdicon)
+                 (and doom-modeline-modal-icon
+                      (or (and modern icon) "nf-md-record"))
+                 (or (and modern unicode) "●")
+                 text
+                 :face (doom-modeline-face face))
+                'help-echo help-echo)))
 
 (defsubst doom-modeline--evil ()
   "The current evil state. Requires `evil-mode' to be enabled."
   (when (bound-and-true-p evil-local-mode)
-    (let-alist (cond
-                ((evil-normal-state-p)   '((face    . doom-modeline-evil-normal-state)
-                                           (icon    . "nf-md-alpha_n_circle")
-                                           (unicode . "🅝")))
-                ((evil-emacs-state-p)    '((face    . doom-modeline-evil-emacs-state)
-                                           (icon    . "nf-md-alpha_e_circle")
-                                           (unicode . "🅔")))
-                ((evil-insert-state-p)   '((face    . doom-modeline-evil-insert-state)
-                                           (icon    . "nf-md-alpha_i_circle")
-                                           (unicode . "🅘")))
-                ((evil-motion-state-p)   '((face    . doom-modeline-evil-motion-state)
-                                           (icon    . "nf-md-alpha_m_circle")
-                                           (unicode . "🅜")))
-                ((evil-visual-state-p)   '((face    . doom-modeline-evil-visual-state)
-                                           (icon    . "nf-md-alpha_v_circle")
-                                           (unicode . "🅥")))
-                ((evil-operator-state-p) '((face    . doom-modeline-evil-operator-state)
-                                           (icon    . "nf-md-alpha_o_circle")
-                                           (unicode . "🅞")))
-                ((evil-replace-state-p)  '((face    . doom-modeline-evil-replace-state)
-                                           (icon    . "nf-md-alpha_r_circle")
-                                           (unicode . "🅡")))
-                (t                       '((face    . doom-modeline-evil-user-state)
-                                           (icon    . "nf-md-alpha_u_circle")
-                                           (unicode . "🅤"))))
+    (let* ((builtin (cond
+                     ((evil-normal-state-p)   '((face . doom-modeline-evil-normal-state)
+                                                (icon . "nf-md-alpha_n_circle")
+                                                (unicode . "🅝")))
+                     ((evil-emacs-state-p)    '((face . doom-modeline-evil-emacs-state)
+                                                (icon . "nf-md-alpha_e_circle")
+                                                (unicode . "🅔")))
+                     ((evil-insert-state-p)   '((face . doom-modeline-evil-insert-state)
+                                                (icon . "nf-md-alpha_i_circle")
+                                                (unicode . "🅘")))
+                     ((evil-motion-state-p)   '((face . doom-modeline-evil-motion-state)
+                                                (icon . "nf-md-alpha_m_circle")
+                                                (unicode . "🅜")))
+                     ((evil-visual-state-p)   '((face . doom-modeline-evil-visual-state)
+                                                (icon . "nf-md-alpha_v_circle")
+                                                (unicode . "🅥")))
+                     ((evil-operator-state-p) '((face . doom-modeline-evil-operator-state)
+                                                (icon . "nf-md-alpha_o_circle")
+                                                (unicode . "🅞")))
+                     ((evil-replace-state-p)  '((face . doom-modeline-evil-replace-state)
+                                                (icon . "nf-md-alpha_r_circle")
+                                                (unicode . "🅡")))
+                     (t                       '((face . doom-modeline-evil-user-state)
+                                                (icon . "nf-md-alpha_u_circle")
+                                                (unicode . "🅤")))))
+           (from-function (and doom-modeline-evil-icon-function
+                               (functionp doom-modeline-evil-icon-function)
+                               (funcall doom-modeline-evil-icon-function evil-state)))
+           (overrides (append from-function
+                              (cdr (assq evil-state doom-modeline-evil-icon-alist))))
+           (icon (or (plist-get overrides :icon) (alist-get 'icon builtin)))
+           (unicode (or (plist-get overrides :unicode) (alist-get 'unicode builtin)))
+           (text (or (plist-get overrides :text)
+                     ;; Users can set `evil-xxx-state-tag'
+                     (let ((tag (evil-state-property evil-state :tag t)))
+                       (if (stringp tag) tag (funcall tag))))))
       (doom-modeline--modal-icon
-       ;; Users can set `evil-xxx-state-tag'
-       (let ((tag (evil-state-property evil-state :tag t)))
-         (if (stringp tag) tag (funcall tag)))
-       .face
+       text
+       (alist-get 'face builtin)
        (evil-state-property evil-state :name t)
-       .icon
-       .unicode))))
+       icon
+       unicode
+       (plist-get overrides :set)
+       (and (or (plist-get overrides :icon)
+                (plist-get overrides :unicode))
+            t)))))
 
 (defsubst doom-modeline--overwrite ()
   "The current overwrite state which is enabled by command `overwrite-mode'."

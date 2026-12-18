@@ -758,6 +758,38 @@ Including `evil', `overwrite', `god', `ryo' and `xah-fly-keys', etc."
   :type 'boolean
   :group 'doom-modeline)
 
+(defcustom doom-modeline-evil-icon-alist nil
+  "Overrides for evil state icons in the mode-line.
+
+Each element is (STATE . PLIST), where STATE is an evil state symbol
+such as `normal' or `insert'.  Supported PLIST keys are:
+
+  :icon    nerd-icons icon name, e.g. \"nf-md-pencil\"
+  :unicode fallback character, e.g. \"I\"
+  :set     icon set symbol passed to `doom-modeline-icon'
+           (default `mdicon'; e.g. `faicon', `codicon', `octicon')
+  :text    optional override of `evil-STATE-tag'
+
+An entry overrides the built-in icon and unicode even when
+`doom-modeline-modal-modern-icon' is nil.  States without an entry
+keep their built-in icons."
+  :type '(alist :key-type symbol
+                :value-type (plist :options ((:icon string)
+                                             (:unicode string)
+                                             (:set symbol)
+                                             (:text string))))
+  :group 'doom-modeline)
+
+(defcustom doom-modeline-evil-icon-function nil
+  "Function returning dynamic icon overrides for the current evil state.
+
+It is called with one argument, the current `evil-state', and should
+return a plist with the same keys as `doom-modeline-evil-icon-alist',
+or nil.  Its return value takes precedence over the alist.  Unlike
+advising `doom-modeline--evil', this works after byte compilation."
+  :type '(choice (const :tag "None" nil) function)
+  :group 'doom-modeline)
+
 (defcustom doom-modeline-always-show-macro-register nil
   "When non-nil, always show the register name when recording an evil macro."
   :type 'boolean

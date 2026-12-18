@@ -399,6 +399,18 @@ Run `M-x customize-group RET doom-modeline RET` or set the variables.
 ;; Whether display the modern icons for modals.
 (setq doom-modeline-modal-modern-icon t)
 
+;; Override evil state icons. Each entry is (STATE . PLIST), where
+;; STATE is a symbol like `normal' or `insert'.  Supported keys are
+;; :icon, :unicode, :set (icon set) and :text (state tag override).
+;; User-specified icons take precedence over `doom-modeline-modal-modern-icon'.
+(setq doom-modeline-evil-icon-alist
+      '((normal . (:icon "nf-fa-home" :set faicon :unicode "N"))
+        (insert . (:icon "nf-md-pencil" :unicode "I" :text "INS"))))
+
+;; For dynamic icons, set a function called with the current `evil-state'.
+(setq doom-modeline-evil-icon-function
+      (lambda (state) (list :icon (format "nf-md-%s" state))))
+
 ;; When non-nil, always show the register name when recording an evil macro.
 (setq doom-modeline-always-show-macro-register nil)
 
