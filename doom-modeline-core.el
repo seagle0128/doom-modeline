@@ -692,6 +692,31 @@ Non-nil to display in the mode-line."
   :type 'boolean
   :group 'doom-modeline)
 
+(defcustom doom-modeline-lsp-progress t
+  "Whether to display Eglot's progress and status in the `lsp' segment.
+
+When non-nil, the `lsp' segment shows errors, pending requests,
+progress and the number of available code actions next to the LSP
+icon.  The elements are controlled by
+`doom-modeline-eglot-mode-line-format'.  Set this to nil to keep only
+the icon.  This has no effect when `doom-modeline-lsp' is nil."
+  :type 'boolean
+  :group 'doom-modeline)
+
+(defcustom doom-modeline-eglot-mode-line-format
+  '(eglot-mode-line-error
+    eglot-mode-line-pending-requests
+    eglot-mode-line-progress
+    (:eval (doom-modeline-eglot-code-actions)))
+  "Mode-line constructs rendered by the `lsp' segment for Eglot.
+
+The default follows the layout proposed in issue #762: errors,
+pending requests, progress and the number of available code actions,
+separated by \"/\".  Set this to `eglot-mode-line-format' to display
+Eglot's own elements (including the project name) instead."
+  :type 'sexp
+  :group 'doom-modeline)
+
 (defcustom doom-modeline-github nil
   "Whether display the GitHub notifications.
 

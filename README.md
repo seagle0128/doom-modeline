@@ -48,7 +48,7 @@ The `doom-modeline` was designed for minimalism, and offers:
 - An indicator for debug state
 - An indicator for remote host
 - An indicator for Kubernetes state with [`kele.el`](https://github.com/jinnovation/kele.el)
-- An indicator for LSP state with `lsp-mode` or `eglot`
+- An indicator for LSP state with `lsp-mode` or `eglot`, including Eglot progress and code actions
 - An indicator for GitHub notifications
 - An indicator for unread emails with `mu4e-alert` and `gnus`
 - An indicator for IRC notifications with `circe`, `rcirc` or `erc`
@@ -369,6 +369,18 @@ Run `M-x customize-group RET doom-modeline RET` or set the variables.
 
 ;; Whether display the `lsp' state. Non-nil to display in the mode-line.
 (setq doom-modeline-lsp t)
+
+;; Whether display the Eglot progress info in the `lsp' segment.
+;; It requires `doom-modeline-lsp' to be non-nil.
+(setq doom-modeline-lsp-progress t)
+
+;; Mode-line elements rendered in the `lsp' segment for Eglot.
+;; The default shows errors, pending requests, progress and code actions.
+(setq doom-modeline-eglot-mode-line-format
+      '(eglot-mode-line-error
+        eglot-mode-line-pending-requests
+        eglot-mode-line-progress
+        (:eval (doom-modeline-eglot-code-actions))))
 
 ;; Whether display the GitHub notifications. It requires `ghub' package.
 (setq doom-modeline-github nil)

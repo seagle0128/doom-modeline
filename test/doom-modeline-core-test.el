@@ -1266,6 +1266,23 @@ fall back to the default mode-line face inside a propertized run."
 (defvar eglot-menu-string)
 (defvar eglot-menu)
 (defvar eglot-server-menu)
+(defvar eglot-mode-line-format)
+(defvar eglot--managed-mode)
+(defvar eglot-code-action-indications)
+(defvar eglot--suggestion-overlay)
+(defvar eglot-code-action-indicator)
+(defvar doom-modeline-mode)
+
+(defmacro doom-modeline--with-fake-format-mode-line (&rest body)
+  "Run BODY with `format-mode-line' rendering simple test constructs.
+`format-mode-line' returns an empty string in batch mode, so dynamic
+constructs need to be evaluated here."
+  `(cl-letf (((symbol-function 'format-mode-line)
+              (lambda (spec &rest _)
+                (cond ((stringp spec) spec)
+                      ((eq (car-safe spec) :eval) (eval (cadr spec) t))
+                      (t "")))))
+     ,@body))
 
 (ert-deftest doom-modeline-update-eglot/caches-all-faces ()
   "Updating eglot caches an icon variant for every server state."
@@ -1294,5 +1311,80 @@ fall back to the default mode-line face inside a propertized run."
           (should
            (eq (get-text-property 0 'face (plist-get doom-modeline--eglot face))
                face)))))))
+
+;;;
+;;; Eglot progress in the lsp segment (issue #762)
+;;;
+
+(ert-deftest doom-modeline--eglot-mode-line-info/renders-format ()
+  "Eglot's public mode-line format is rendered without the menu entry."
+  (let ((eglot--managed-mode t)
+        (doom-modeline-lsp-progress t)
+        (doom-modeline-eglot-mode-line-format
+         '(eglot-mode-line-menu "project" (:eval "45%") (:eval ""))))
+    (doom-modeline--with-fake-format-mode-line
+      (should
+       (string= (doom-modeline--eglot-mode-line-info) "project/45%")))))
+
+(ert-deftest doom-modeline--eglot-mode-line-info/disabled ()
+  "No status is returned when progress display is disabled."
+  (let ((eglot--managed-mode t)
+        (doom-modeline-lsp-progress nil)
+        (doom-modeline-eglot-mode-line-format '("project")))
+    (should-not (doom-modeline--eglot-mode-line-info))))
+
+(ert-deftest doom-modeline--eglot-mode-line-info/legacy-fallback ()
+  "Older eglot versions are supported through their format function."
+  (let ((eglot--managed-mode t)
+        (doom-modeline-lsp-progress t)
+        ;; A non-list value forces the legacy branch.
+        (doom-modeline-eglot-mode-line-format "not-a-list"))
+    (dolist (fn '(eglot--mode-line-format))
+      (unless (fboundp fn)
+        (fset fn #'ignore)))
+    (cl-letf (((symbol-function 'eglot--mode-line-format)
+               (lambda () "project/45%")))
+      (should
+       (string= (doom-modeline--eglot-mode-line-info) "project/45%")))))
+
+(ert-deftest doom-modeline-override-eglot/saves-and-restores-entry ()
+  "The original eglot mode-line entry is restored when lsp is disabled."
+  (let ((doom-modeline--eglot-misc-info nil)
+        (doom-modeline-lsp t)
+        (doom-modeline-mode t)
+        (mode-line-misc-info nil))
+    (let ((entry '(eglot--managed-mode (" [" (:eval "45%") "] "))))
+      (push entry mode-line-misc-info)
+      (doom-modeline-override-eglot)
+      (should-not (assq 'eglot--managed-mode mode-line-misc-info))
+      (should (eq doom-modeline--eglot-misc-info entry))
+      (setq doom-modeline-lsp nil)
+      (doom-modeline-override-eglot)
+      (should (equal (assq 'eglot--managed-mode mode-line-misc-info) entry)))))
+
+(ert-deftest doom-modeline-lsp/shows-eglot-progress ()
+  "The lsp segment shows the rendered eglot status next to the icon."
+  (with-temp-buffer
+    (let ((doom-modeline-lsp t)
+          (doom-modeline-lsp-progress t)
+          (eglot--managed-mode t)
+          (doom-modeline-eglot-mode-line-format '("project" (:eval "45%")))
+          (doom-modeline--eglot (list 'doom-modeline-lsp-success "E")))
+      (cl-letf (((symbol-function 'doom-modeline--eglot-face)
+                 (lambda () 'doom-modeline-lsp-success)))
+        (doom-modeline--with-fake-format-mode-line
+          (should (string-match-p "project/45%" (doom-modeline-segment--lsp))))))))
+
+(ert-deftest doom-modeline-eglot-code-actions/counts-actions ()
+  "The code-actions indicator reports the number of available actions."
+  (with-temp-buffer
+    (let ((eglot--managed-mode t)
+          (eglot-code-action-indications '(mode-line))
+          (eglot--suggestion-overlay (make-overlay (point) (point)))
+          (eglot-code-action-indicator "CA"))
+      (overlay-put eglot--suggestion-overlay 'eglot--actions '(a b))
+      (cl-letf (((symbol-function 'eglot--mode-line-props)
+                 (lambda (text _face _map) text)))
+        (should (string= (doom-modeline-eglot-code-actions) "CA2"))))))
 
 ;;; doom-modeline-core-test.el ends here
