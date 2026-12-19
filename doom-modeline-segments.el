@@ -91,6 +91,7 @@
 (defvar iedit-occurrences-overlays)
 (defvar ispell-dictionary)
 (defvar ispell-local-dictionary)
+(defvar doom-modeline-jupyter)
 (defvar jupyter-repl-interaction-mode)
 (defvar kele-menu-map)
 (defvar keycast-invisible-mode)
