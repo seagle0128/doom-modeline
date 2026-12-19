@@ -49,6 +49,7 @@ The `doom-modeline` was designed for minimalism, and offers:
 - An indicator for remote host
 - An indicator for Kubernetes state with [`kele.el`](https://github.com/jinnovation/kele.el)
 - An indicator for LSP state with `lsp-mode` or `eglot`, including Eglot progress and code actions
+- An indicator for Jupyter REPL kernel state with [`jupyter`](https://github.com/emacs-jupyter/jupyter)
 - An indicator for GitHub notifications
 - An indicator for unread emails with `mu4e-alert` and `gnus`
 - An indicator for IRC notifications with `circe`, `rcirc` or `erc`
@@ -369,6 +370,11 @@ Run `M-x customize-group RET doom-modeline RET` or set the variables.
 
 ;; Whether display the `lsp' state. Non-nil to display in the mode-line.
 (setq doom-modeline-lsp t)
+
+;; Whether display the Jupyter REPL kernel state. Non-nil to display in the
+;; mode-line when `jupyter-repl-interaction-mode' is enabled. It requires the
+;; `jupyter' package.
+(setq doom-modeline-jupyter t)
 
 ;; Whether display the Eglot progress info in the `lsp' segment.
 ;; It requires `doom-modeline-lsp' to be non-nil.

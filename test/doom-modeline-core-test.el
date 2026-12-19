@@ -1488,4 +1488,62 @@ constructs need to be evaluated here."
        (doom-modeline--modal-icon "N" 'default "help" "nf-builtin" "I" nil nil))
       "●"))))
 
+;;;
+;;; Jupyter REPL state (issue #677)
+;;;
+
+(defvar jupyter-repl-interaction-mode)
+
+(ert-deftest doom-modeline--jupyter-status/no-mode ()
+  "No status is produced when the Jupyter interaction mode is off."
+  (with-temp-buffer
+    (let ((jupyter-repl-interaction-mode nil))
+      (should-not (doom-modeline--jupyter-status)))))
+
+(ert-deftest doom-modeline--jupyter-status/package-not-loaded ()
+  "No status is produced when the jupyter package is unavailable."
+  (with-temp-buffer
+    (let ((jupyter-repl-interaction-mode t))
+      (cl-letf (((symbol-function 'jupyter-repl-interaction-mode-line) nil))
+        (should-not (doom-modeline--jupyter-status))))))
+
+(ert-deftest doom-modeline--jupyter-status/returns-raw-status ()
+  "The status from jupyter is returned verbatim."
+  (with-temp-buffer
+    (let ((jupyter-repl-interaction-mode t))
+      (cl-letf (((symbol-function 'jupyter-repl-interaction-mode-line)
+                 (lambda () " JuPy[*]")))
+        (should (string= (doom-modeline--jupyter-status) " JuPy[*]"))))))
+
+(ert-deftest doom-modeline--jupyter-status/nil-status ()
+  "A nil status from jupyter is propagated."
+  (with-temp-buffer
+    (let ((jupyter-repl-interaction-mode t))
+      (cl-letf (((symbol-function 'jupyter-repl-interaction-mode-line)
+                 (lambda () nil)))
+        (should-not (doom-modeline--jupyter-status))))))
+
+(ert-deftest doom-modeline-segment--jupyter/renders-status ()
+  "The jupyter segment renders the trimmed status with spacing and face."
+  (with-temp-buffer
+    (let ((doom-modeline-jupyter t)
+          (jupyter-repl-interaction-mode t))
+      (cl-letf (((symbol-function 'jupyter-repl-interaction-mode-line)
+                 (lambda () " JuPy[-]")))
+        (let ((rendered (doom-modeline-segment--jupyter)))
+          (should (string-match-p "JuPy\\[-\\]" rendered))
+          (should
+           (eq (get-text-property (string-match-p "JuPy" rendered)
+                                  'face rendered)
+               'doom-modeline-buffer-minor-mode)))))))
+
+(ert-deftest doom-modeline-segment--jupyter/disabled ()
+  "The jupyter segment is empty when the option is nil."
+  (with-temp-buffer
+    (let ((doom-modeline-jupyter nil)
+          (jupyter-repl-interaction-mode t))
+      (cl-letf (((symbol-function 'jupyter-repl-interaction-mode-line)
+                 (lambda () " JuPy[-]")))
+        (should-not (doom-modeline-segment--jupyter))))))
+
 ;;; doom-modeline-core-test.el ends here

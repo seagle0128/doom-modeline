@@ -91,6 +91,7 @@
 (defvar iedit-occurrences-overlays)
 (defvar ispell-dictionary)
 (defvar ispell-local-dictionary)
+(defvar jupyter-repl-interaction-mode)
 (defvar kele-menu-map)
 (defvar keycast-invisible-mode)
 (defvar keycast-mode-line-format)
@@ -210,6 +211,7 @@
 (declare-function jsonrpc--request-continuations "jsonrpc" t t)
 (declare-function jsonrpc-last-error "jsonrpc" t t)
 (declare-function jsonrpc-name "jsonrpc" t t)
+(declare-function jupyter-repl-interaction-mode-line "ext:jupyter-repl")
 (declare-function kele-current-context-name "ext:kele")
 (declare-function kele-current-namespace "ext:kele")
 (declare-function keycast-format "ext:keycast")
@@ -2733,6 +2735,32 @@ mouse-3: Describe current input method")
       (concat
        sep
        (doom-modeline-display-icon icon)
+       sep))))
+
+
+;;
+;; Jupyter
+;;
+
+(defun doom-modeline--jupyter-status ()
+  "Return the Jupyter REPL kernel status string, or nil.
+The status is produced by `jupyter-repl-interaction-mode-line' from
+the `jupyter' package: `*' means the kernel is busy, `-' means idle
+and connected, `x' means disconnected.  Returns nil in buffers that
+are not associated with a Jupyter REPL."
+  (when (and (fboundp 'jupyter-repl-interaction-mode-line)
+             (bound-and-true-p jupyter-repl-interaction-mode))
+    (jupyter-repl-interaction-mode-line)))
+
+(doom-modeline-def-segment jupyter
+  "The Jupyter REPL kernel state."
+  (when doom-modeline-jupyter
+    (when-let* ((status (doom-modeline--jupyter-status))
+                (sep (doom-modeline-spc)))
+      (concat
+       sep
+       (propertize (string-trim status)
+                   'face 'doom-modeline-buffer-minor-mode)
        sep))))
 
 

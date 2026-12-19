@@ -685,6 +685,15 @@ Non-nil to display in the mode-line."
   :type 'boolean
   :group 'doom-modeline)
 
+(defcustom doom-modeline-jupyter t
+  "Whether display the Jupyter REPL kernel state.
+
+Non-nil to display the state in the mode-line when
+`jupyter-repl-interaction-mode' is enabled.  The state is provided by
+`jupyter-repl-interaction-mode-line' from the `jupyter' package."
+  :type 'boolean
+  :group 'doom-modeline)
+
 (defcustom doom-modeline-lsp t
   "Whether display the `lsp' state.
 

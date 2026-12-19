@@ -50,6 +50,7 @@
 ;; - An indicator for debug state
 ;; - An indicator for remote host
 ;; - An indicator for LSP state with lsp-mode or eglot
+;; - An indicator for Jupyter REPL kernel state with jupyter
 ;; - An indicator for github notifications
 ;; - An indicator for unread emails with mu4e-alert
 ;; - An indicator for unread emails with gnus (basically builtin)
@@ -89,7 +90,7 @@
 
 (doom-modeline-def-modeline 'main
   '(eldoc bar window-state workspace-name window-number modals matches follow buffer-info remote-host buffer-position word-count parrot selection-info)
-  '(compilation objed-state misc-info project-name persp-name battery grip irc mu4e gnus github debug repl lsp spell minor-modes input-method indent-info buffer-encoding major-mode process vcs check time))
+  '(compilation objed-state misc-info project-name persp-name battery grip irc mu4e gnus github debug repl jupyter lsp spell minor-modes input-method indent-info buffer-encoding major-mode process vcs check time))
 
 (doom-modeline-def-modeline 'minimal
   '(bar window-number modals matches buffer-info-simple)
@@ -133,7 +134,7 @@
 
 (doom-modeline-def-modeline 'org-src
   '(eldoc bar window-state window-number modals matches buffer-info buffer-position word-count parrot selection-info)
-  '(compilation objed-state misc-info debug lsp minor-modes input-method indent-info buffer-encoding major-mode process check time))
+  '(compilation objed-state misc-info debug lsp jupyter minor-modes input-method indent-info buffer-encoding major-mode process check time))
 
 (doom-modeline-def-modeline 'helm
   '(bar helm-buffer-id helm-number helm-follow helm-prefix-argument)
