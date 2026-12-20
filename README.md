@@ -507,6 +507,10 @@ Run `M-x customize-group RET doom-modeline RET` or set the variables.
 ;; display such segments in all windows, specify e.g.
 (setq doom-modeline-always-visible-segments '(mu4e irc))
 
+;; To show only a few segments in inactive windows, list them here.
+;; All other segments are hidden there; the active window is unaffected.
+(setq doom-modeline-inactive-segments '(buffer-info major-mode))
+
 ;; Hooks that run before/after the modeline version string is updated
 (setq doom-modeline-before-update-env-hook nil)
 (setq doom-modeline-after-update-env-hook nil)

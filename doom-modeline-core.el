@@ -930,6 +930,19 @@ If nil, display only if the mode line is active."
   :type '(repeat symbol)
   :group 'doom-modeline)
 
+(defcustom doom-modeline-inactive-segments nil
+  "Segments to show in inactive windows.
+
+When non-nil, only the segments listed here are displayed in inactive
+windows; every other segment is hidden there.  When nil (the default),
+inactive windows keep the previous behavior.
+
+Each element is a segment name (a symbol) as used in
+`doom-modeline-def-modeline'.  This option never affects the active
+window."
+  :type '(repeat symbol)
+  :group 'doom-modeline)
+
 (defcustom doom-modeline-buffer-file-name-function #'identity
   "The function to handle variable `buffer-file-name'."
   :type 'function
@@ -1434,8 +1447,21 @@ used as an advice to window creation functions."
   "Whether the segment NAME should be displayed."
   (and
    (or (doom-modeline--active)
-       (member name doom-modeline-always-visible-segments))
+       (member name doom-modeline-always-visible-segments)
+       (and doom-modeline-inactive-segments
+            (memq name doom-modeline-inactive-segments)))
    (not doom-modeline--limited-width-p)))
+
+(defun doom-modeline--segment-shown-p (name)
+  "Return non-nil if segment NAME may be shown in the current window.
+
+This is the gate applied to every segment at redisplay time by
+`doom-modeline--prepare-segments'.  When `doom-modeline-inactive-segments'
+is nil (the default) this is a single variable lookup, so the default
+path stays cheap."
+  (or (null doom-modeline-inactive-segments)
+      (doom-modeline--active)
+      (memq name doom-modeline-inactive-segments)))
 
 (defun doom-modeline-set-selected-window (&rest _)
   "Set `doom-modeline-current-window' appropriately."
@@ -1495,7 +1521,13 @@ Each element is (NAME . ((lhs-segments...) (rhs-segments...))).")
              (push seg forms))
             ((symbolp seg)
              (cond ((setq it (alist-get seg doom-modeline--fn-alist))
-                    (push (list :eval (list it)) forms))
+                    (push (list :eval
+                                (list 'if
+                                      (list 'doom-modeline--segment-shown-p
+                                            (list 'quote seg))
+                                      (list it)
+                                      ""))
+                          forms))
                    ((setq it (alist-get seg doom-modeline--var-alist))
                     (push it forms))
                    ((error "%s is not a defined segment" seg))))
@@ -2081,6 +2113,12 @@ Return nil if no project was found."
        (with-current-buffer buf
          (setq doom-modeline--project-root nil
                doom-modeline--project-root-abbrev-cache nil))))))
+
+(doom-modeline-add-variable-watcher
+ 'doom-modeline-inactive-segments
+ (lambda (_sym _val op _where)
+   (when (eq op 'set)
+     (force-mode-line-update t))))
 
 (defun doom-modeline-project-p ()
   "Check if the file is in a project."
