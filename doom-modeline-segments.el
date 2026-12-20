@@ -3451,6 +3451,16 @@ Respects `doom-modeline-org-noter-notes'."
 (defvar doom-modeline--gnus-unread-mail 0)
 (defvar doom-modeline--gnus-started nil
   "Used to determine if gnus has started.")
+
+(defun doom-modeline--gnus-group-excluded-p (group)
+  "Return non-nil if GROUP should be excluded from the unread count.
+`doom-modeline-gnus-excluded-groups' is either a list of group names
+or a predicate called with GROUP (a string); in the latter case a
+non-nil return value means exclude."
+  (if (functionp doom-modeline-gnus-excluded-groups)
+      (funcall doom-modeline-gnus-excluded-groups group)
+    (seq-contains-p doom-modeline-gnus-excluded-groups group)))
+
 (defun doom-modeline-update-gnus-status (&rest _)
   "Get the total number of unread news of gnus group."
   (setq doom-modeline--gnus-unread-mail
@@ -3460,7 +3470,7 @@ Respects `doom-modeline-org-noter-notes'."
             (mapc (lambda (g)
                     (let* ((group (car g))
                            (unread (eval `(gnus-group-unread ,group))))
-                      (when (and (not (seq-contains-p doom-modeline-gnus-excluded-groups group))
+                      (when (and (not (doom-modeline--gnus-group-excluded-p group))
                                  (numberp unread)
                                  (> unread 0))
                         (setq total-unread-news-number (+ total-unread-news-number unread)))))

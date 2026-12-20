@@ -438,7 +438,15 @@ Run `M-x customize-group RET doom-modeline RET` or set the variables.
 (setq doom-modeline-gnus-timer 2)
 
 ;; Whether groups should be excluded when gnus automatically being updated.
+;; It accepts either a list of group names (matched exactly) or a predicate
+;; called with the group name; a non-nil return excludes that group.
 (setq doom-modeline-gnus-excluded-groups '("dummy.group"))
+;; Or, e.g. only count a couple of important groups (whitelist):
+;; (setq doom-modeline-gnus-excluded-groups
+;;       (lambda (group) (not (member group '("important.group")))))
+;; Or exclude groups by regex:
+;; (setq doom-modeline-gnus-excluded-groups
+;;       (lambda (group) (string-match-p "^nntp" group)))
 
 ;; Whether display the IRC notifications. It requires `circe', `erc' or `rcirc' package.
 (setq doom-modeline-irc t)

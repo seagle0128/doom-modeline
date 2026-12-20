@@ -850,9 +850,20 @@ configured in `gnus-demon-timestep'."
   :group 'doom-modeline)
 
 (defcustom doom-modeline-gnus-excluded-groups nil
-  "A list of groups to be excluded from the unread count.
-Groups' names list in `gnus-newsrc-alist'`"
-  :type '(repeat string)
+  "Groups to be excluded from the `gnus' unread count.
+
+This is either a list of group names or a predicate function.
+
+When a list, a group is excluded if its name (as found in
+`gnus-newsrc-alist') is a member, compared with `equal'.
+
+When a function, it is called with one argument, the group name
+string, and a non-nil return value excludes that group from the
+count.  A predicate can express a whitelist, a regex match, or any
+other rule, e.g. (lambda (group) (string-prefix-p \"nntp\" group))."
+  :type '(choice
+          (repeat :tag "List of group names" string)
+          (function :tag "Predicate called with the group name"))
   :group 'doom-modeline)
 
 (defcustom doom-modeline-irc t
