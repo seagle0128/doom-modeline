@@ -1546,4 +1546,57 @@ constructs need to be evaluated here."
                  (lambda () " JuPy[-]")))
         (should-not (doom-modeline-segment--jupyter))))))
 
+;;;
+;;; Inactive-window segments (issue #778)
+;;;
+
+(defun doom-modeline-test--inactive-seg-a () "A")
+(defun doom-modeline-test--inactive-seg-b () "B")
+
+(ert-deftest doom-modeline--segment-shown-p/default ()
+  "All segments are shown when the option is nil."
+  (let ((doom-modeline-inactive-segments nil))
+    (cl-letf (((symbol-function 'doom-modeline--active) (lambda () nil)))
+      (should (doom-modeline--segment-shown-p 'buffer-info)))
+    (cl-letf (((symbol-function 'doom-modeline--active) (lambda () t)))
+      (should (doom-modeline--segment-shown-p 'buffer-info)))))
+
+(ert-deftest doom-modeline--segment-shown-p/whitelist ()
+  "Only whitelisted segments show in inactive windows."
+  (let ((doom-modeline-inactive-segments '(buffer-info)))
+    (cl-letf (((symbol-function 'doom-modeline--active) (lambda () t)))
+      (should (doom-modeline--segment-shown-p 'major-mode)))
+    (cl-letf (((symbol-function 'doom-modeline--active) (lambda () nil)))
+      (should (doom-modeline--segment-shown-p 'buffer-info))
+      (should-not (doom-modeline--segment-shown-p 'major-mode)))))
+
+(ert-deftest doom-modeline--segment-visible/inactive-whitelist ()
+  "Whitelisted segments count as visible in inactive windows."
+  (let ((doom-modeline-inactive-segments '(buffer-info)))
+    (cl-letf (((symbol-function 'doom-modeline--active) (lambda () nil)))
+      (should (doom-modeline--segment-visible 'buffer-info))
+      (should-not (doom-modeline--segment-visible 'major-mode)))))
+
+(ert-deftest doom-modeline--prepare-segments/inactive-gate ()
+  "Prepared segment forms honor the inactive-window whitelist."
+  (let ((doom-modeline--fn-alist
+         '((seg-a . doom-modeline-test--inactive-seg-a)
+           (seg-b . doom-modeline-test--inactive-seg-b))))
+    (let ((forms (doom-modeline--prepare-segments '(seg-a seg-b))))
+      ;; Whitelist off: both render in an inactive window.
+      (let ((doom-modeline-inactive-segments nil))
+        (cl-letf (((symbol-function 'doom-modeline--active) (lambda () nil)))
+          (should (equal (mapcar (lambda (f) (eval (cadr f) t)) forms)
+                         '("A" "B")))))
+      ;; Whitelist on: only seg-a renders in an inactive window.
+      (let ((doom-modeline-inactive-segments '(seg-a)))
+        (cl-letf (((symbol-function 'doom-modeline--active) (lambda () nil)))
+          (should (equal (mapcar (lambda (f) (eval (cadr f) t)) forms)
+                         '("A" "")))))
+      ;; The active window always renders both.
+      (let ((doom-modeline-inactive-segments '(seg-a)))
+        (cl-letf (((symbol-function 'doom-modeline--active) (lambda () t)))
+          (should (equal (mapcar (lambda (f) (eval (cadr f) t)) forms)
+                         '("A" "B"))))))))
+
 ;;; doom-modeline-core-test.el ends here
