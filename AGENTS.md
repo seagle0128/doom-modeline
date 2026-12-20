@@ -1,12 +1,12 @@
 # AGENTS.md
 
-Pure Elisp Emacs package (a mode-line replacement). Four root source files, no Cask, no build step beyond Eask.
-The real version lives in the `doom-modeline.el` header (4.3.1); `Eask` still says `0.1.0`, so every eask command warns about the mismatch.
+Pure Elisp Emacs package (a mode-line replacement). Four root source files (`doom-modeline.el`, `doom-modeline-core.el`, `doom-modeline-segments.el`, `doom-modeline-env.el`); no Cask/Makefile.
+The real version is in `doom-modeline.el` (`4.3.1`); `Eask` still declares `0.1.0`, so eask commands warn about the mismatch. Trust the package header / `Package-Requires` over Eask metadata.
 
 ## Commands
 
 ```bash
-eask test ert-runner                                   # full suite; green = "168 tests, 1 expected failures"
+eask test ert-runner                                   # full suite; green includes 1 expected failure
 eask test ert-runner test/doom-modeline-env-test.el    # one test file
 eask compile                                           # byte-compiles the 4 root *.el only
 eask package                                           # dist/doom-modeline-<ver>.tar, root *.el only
@@ -66,4 +66,4 @@ DM_DIR=/path/to/tree DM_ITERATIONS=5000 emacs -Q --batch -l bench/check-segment.
 - `doom-modeline-def-modeline` is a **function**, not a macro: pass a quoted name (`'main`), and redefining the same name updates it in place.
 - `defcustom`s that change rendering get a `doom-modeline-add-variable-watcher` that re-runs the matching `doom-modeline-update-*` for live buffers, so option changes apply without a restart.
 - New special modelines need an entry in `doom-modeline-mode-alist` (`doom-modeline.el`).
-- `doom-modeline--active` is t in batch (it compares `doom-modeline-current-window` with `frame-selected-window`), so bind it to nil to exercise the inactive path in tests or benchmarks.
+- `doom-modeline--active` compares `doom-modeline-current-window` with `frame-selected-window`; in batch they match by default (so it returns t). Bind it to nil to exercise the inactive path in tests or benchmarks.
