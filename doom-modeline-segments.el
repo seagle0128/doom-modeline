@@ -2430,7 +2430,7 @@ mouse-1: Display Line and Column Mode Menu")
 ;;
 
 (defun doom-modeline--modal-icon (text face help-echo &optional icon unicode
-                                        icon-set override)
+                                       icon-set override)
   "Display the model icon with FACE and HELP-ECHO.
 TEXT is alternative if icon is not available.  ICON-SET defaults to
 `mdicon'.  When OVERRIDE is non-nil, ICON and UNICODE are used even if
@@ -3253,7 +3253,7 @@ mouse-1: Toggle Debug on Quit"
 ;; Reader Pages
 ;;
 
-;; PDF
+;; PDF view
 (defvar-local doom-modeline--pdf-pages nil)
 (defun doom-modeline-update-pdf-pages ()
   "Update PDF pages."
@@ -3262,6 +3262,55 @@ mouse-1: Toggle Debug on Quit"
                 (or (eval `(pdf-view-current-page)) 0)
                 (pdf-cache-number-of-pages))))
 (add-hook 'pdf-view-after-change-page-hook #'doom-modeline-update-pdf-pages)
+
+;; Emacs reader
+(defvar-local doom-modeline--reader-pages nil)
+(defun doom-modeline-update-reader-pages ()
+  "Update Emacs Reader document pages."
+  (setq doom-modeline--reader-pages
+        (format "  P%d/P%d "
+                (or (eval `(reader-current-doc-pagenumber)) 0)
+                (or reader-current-doc-pagecount 0))))
+
+(add-hook 'reader-mode-hook
+          (lambda ()
+            (doom-modeline-update-reader-pages)
+            (add-hook 'post-command-hook
+                      #'doom-modeline-update-reader-pages nil t)))
+
+;; EMuReader
+(defun doom-modeline-update-emureader-pages ()
+  "Update emureader pages."
+  (when (and (bound-and-true-p emureader-current-doc-pagecount)
+             (fboundp 'emureader-current-doc-pagenumber))
+    (format "  P%d/P%d "
+            (or (emureader-current-doc-pagenumber) 0)
+            emureader-current-doc-pagecount)))
+
+;; PDF pages (`pdf-view-mode'), Emacs Reader pages (`reader-mode') and
+;; EMuReader pages (`emureader-mode') share one segment.  Each backend's
+;; own cache is read; `cond' dispatches on buffer mode or variable.
+;;
+;; EMuReader applies page changes on its own asynchronous command queue
+;; and forces redisplay itself, so no `post-command-hook' cache can stay
+;; fresh.  Its page number is tracked per window, and Emacs temporarily
+;; selects the window being redisplayed when evaluating mode-line `:eval'
+;; forms, so read EMuReader's own per-window cache at render time.
+;; `emureader-current-doc-pagenumber' only reads a window parameter; no
+;; expensive work happens on the redisplay path.
+(doom-modeline-def-segment reader-pages
+  "Display document page number for PDF, Emacs Reader or EMuReader."
+  (cond
+   ;; EMuReader
+   ((derived-mode-p 'emureader-mode)
+    (doom-modeline-update-emureader-pages))
+   ;; Emacs Reader
+   ((derived-mode-p 'reader-mode)
+    doom-modeline--reader-pages)
+   ;; PDF view
+   ((derived-mode-p 'pdf-view-mode)
+    doom-modeline--pdf-pages)))
+
 
 ;;
 ;; Org-noter notes
@@ -3307,49 +3356,6 @@ Respects `doom-modeline-org-noter-notes'."
              (doom-modeline--segment-visible 'org-noter-notes))
     (doom-modeline--org-noter-notes-text)))
 
-
-;; Emacs reader
-(defvar-local doom-modeline--reader-pages nil)
-(defun doom-modeline-update-reader-pages ()
-  "Update Emacs Reader document pages."
-  (setq doom-modeline--reader-pages
-        (format "  P%d/P%d "
-                (or (eval `(reader-current-doc-pagenumber)) 0)
-                (or reader-current-doc-pagecount 0))))
-
-(add-hook 'reader-mode-hook
-          (lambda ()
-            (doom-modeline-update-reader-pages)
-            (add-hook 'post-command-hook
-                      #'doom-modeline-update-reader-pages nil t)))
-
-;; PDF pages (`pdf-view-mode'), Emacs Reader pages (`reader-mode') and
-;; EMuReader pages (`emureader-mode') share one segment.  Each backend's
-;; own cache is read; `cond' dispatches on buffer mode or variable.
-;;
-;; EMuReader applies page changes on its own asynchronous command queue
-;; and forces redisplay itself, so no `post-command-hook' cache can stay
-;; fresh.  Its page number is tracked per window, and Emacs temporarily
-;; selects the window being redisplayed when evaluating mode-line `:eval'
-;; forms, so read EMuReader's own per-window cache at render time.
-;; `emureader-current-doc-pagenumber' only reads a window parameter; no
-;; expensive work happens on the redisplay path.
-(doom-modeline-def-segment reader-pages
-  "Display document page number for PDF, Emacs Reader or EMuReader."
-  (cond
-   ;; EMuReader
-   ((derived-mode-p 'emureader-mode)
-    (when (and (bound-and-true-p emureader-current-doc-pagecount)
-               (fboundp 'emureader-current-doc-pagenumber))
-      (format "  P%d/P%d "
-              (or (emureader-current-doc-pagenumber) 0)
-              emureader-current-doc-pagecount)))
-   ;; Emacs Reader
-   ((derived-mode-p 'reader-mode)
-    doom-modeline--reader-pages)
-   ;; PDF
-   ((derived-mode-p 'pdf-view-mode)
-    doom-modeline--pdf-pages)))
 
 ;;
 ;; `mu4e' notifications
