@@ -108,6 +108,7 @@
 (defvar objed--obj-state)
 (defvar objed--object)
 (defvar objed-modeline-setup-func)
+(defvar org-noter--session nil)
 (defvar persp-nil-name)
 (defvar phi-replace--mode-line-format)
 (defvar phi-search--overlays)
@@ -234,6 +235,7 @@
 (declare-function mu4e-search "ext:mu4e")
 (declare-function nyan-create "ext:nyan-mode")
 (declare-function org-edit-src-save "org-src")
+(declare-function org-noter--session-num-notes-in-view "ext:org-noter-core" (session))
 (declare-function parrot-create "ext:parrot")
 (declare-function pdf-cache-number-of-pages "ext:pdf-cache" t t)
 (declare-function persp-add-buffer "ext:persp-mode")
@@ -3260,6 +3262,51 @@ mouse-1: Toggle Debug on Quit"
                 (or (eval `(pdf-view-current-page)) 0)
                 (pdf-cache-number-of-pages))))
 (add-hook 'pdf-view-after-change-page-hook #'doom-modeline-update-pdf-pages)
+
+;;
+;; Org-noter notes
+;;
+
+(defvar-local doom-modeline--org-noter-notes nil
+  "Cached (COUNT . TEXT) for the org-noter notes segment.
+TEXT is rebuilt only when COUNT changes.")
+
+(defun doom-modeline--org-noter-native-segment-p ()
+  "Return non-nil when org-noter's own mode-line segment is present.
+`org-noter-doc-mode' prepends (:eval (org-noter--mode-line-text)) to
+`mode-line-format'; showing our own count as well would duplicate it."
+  (member '(:eval (org-noter--mode-line-text)) mode-line-format))
+
+(defun doom-modeline--org-noter-notes-text ()
+  "Return the cached org-noter note-count text, or nil.
+Return nil when org-noter is not loaded, has no active session in this
+buffer, or when its native mode-line segment is already present."
+  (when (and (fboundp 'org-noter--session-num-notes-in-view)
+             (bound-and-true-p org-noter--session)
+             (not (doom-modeline--org-noter-native-segment-p)))
+    (let* ((session org-noter--session)
+           (count (or (org-noter--session-num-notes-in-view session) 0))
+           (cache doom-modeline--org-noter-notes))
+      (unless (and cache (eq (car cache) count))
+        (setq doom-modeline--org-noter-notes
+              (cons count
+                    (propertize
+                     (cond ((zerop count) " 0 notes ")
+                           ((= count 1) " 1 note ")
+                           (t (format " %d notes " count)))
+                     'face (if (zerop count)
+                               'doom-modeline-org-noter-no-notes
+                             'doom-modeline-org-noter-notes-exist)
+                     'help-echo "Number of org-noter notes on the current page"))))
+      (cdr doom-modeline--org-noter-notes))))
+
+(doom-modeline-def-segment org-noter-notes
+  "Display the number of org-noter notes on the current page.
+Respects `doom-modeline-org-noter-notes'."
+  (when (and doom-modeline-org-noter-notes
+             (doom-modeline--segment-visible 'org-noter-notes))
+    (doom-modeline--org-noter-notes-text)))
+
 
 ;; Emacs reader
 (defvar-local doom-modeline--reader-pages nil)

@@ -57,6 +57,7 @@ The `doom-modeline` was designed for minimalism, and offers:
 - An indicator for party `parrot`
 - An indicator for PDF page number with `pdf-tools`
 - An indicator for document page number with `reader` and `emureader`
+- An indicator for the number of notes on the current page with `org-noter`
 - An indicator for markdown/org preview with `grip`
 - An indicator for [`keycast`](https://github.com/tarsius/keycast) events when `keycast-invisible-mode` is on.
 - An indicator for `minibuffer-depth` when > 1
@@ -419,6 +420,11 @@ Run `M-x customize-group RET doom-modeline RET` or set the variables.
 
 ;; When non-nil, always show the register name when recording an evil macro.
 (setq doom-modeline-always-show-macro-register nil)
+
+;; Whether display the number of org-noter notes on the current page.
+;; It requires `org-noter' and an active session in the document buffer.
+;; The segment hides itself when org-noter's own mode-line segment is present.
+(setq doom-modeline-org-noter-notes t)
 
 ;; Whether display the mu4e notifications. It requires `mu4e-alert' package.
 (setq doom-modeline-mu4e nil)
