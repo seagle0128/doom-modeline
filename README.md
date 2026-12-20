@@ -308,6 +308,10 @@ Run `M-x customize-group RET doom-modeline RET` or set the variables.
 ;; When non-nil, "src:N" is shown next to the buffer position in Org buffers.
 (setq doom-modeline-enable-src-line nil)
 
+;; Whether display the Unicode code point of the character after point.
+;; When non-nil, "U+XXXX" is shown in the buffer-position segment.
+(setq doom-modeline-enable-code-point nil)
+
 ;; Whether display the buffer encoding.
 (setq doom-modeline-buffer-encoding t)
 

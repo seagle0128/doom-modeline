@@ -385,6 +385,19 @@ messages.  It has no effect outside `org-mode' buffers and requires
   :type 'boolean
   :group 'doom-modeline)
 
+(defcustom doom-modeline-enable-code-point nil
+  "Whether display the Unicode code point of the character after point.
+
+When non-nil, the `buffer-position' segment shows a \"U+XXXX\" token for
+the character after point, the same side of point described by
+`what-cursor-position'.  Newline, carriage return, tab and space are
+ignored, and nothing is shown at the end of the accessible portion.
+
+This option requires `doom-modeline-enable-buffer-position' to be
+non-nil.  It is off by default to keep the modeline unchanged."
+  :type 'boolean
+  :group 'doom-modeline)
+
 (defcustom doom-modeline-buffer-encoding t
   "Whether display the buffer encoding."
   :type '(choice (const :tag "Always" t)

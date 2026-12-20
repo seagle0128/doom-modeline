@@ -92,6 +92,7 @@
 (defvar ispell-dictionary)
 (defvar ispell-local-dictionary)
 (defvar doom-modeline-jupyter)
+(defvar doom-modeline-enable-code-point)
 (defvar jupyter-repl-interaction-mode)
 (defvar kele-menu-map)
 (defvar keycast-invisible-mode)
@@ -2333,10 +2334,49 @@ major mode or the narrowing changes; see `doom-modeline--src-line-cache'."
                             (when (and line (> line 0)) line))))))))
       (cdr doom-modeline--src-line-cache))))
 
+(defvar-local doom-modeline--code-point-cache-point nil
+  "Point the cached code-point text was computed for.")
+(defvar-local doom-modeline--code-point-cache-tick nil
+  "Buffer modification tick of the cached code-point text.")
+(defvar-local doom-modeline--code-point-cache-text nil
+  "Cached \"U+XXXX\" text, or nil when no code point should be shown.")
+
+(defun doom-modeline--code-point-text ()
+  "Return the cached Unicode code point text for the character after point.
+Return nil when disabled, at the end of the accessible portion, or for
+whitespace characters (space, tab, newline and carriage return).  The
+cache is keyed by point and the buffer modification tick so that both
+moving point and editing text invalidate it."
+  (when doom-modeline-enable-code-point
+    (let ((pos (point))
+          (tick (buffer-modified-tick)))
+      (unless (and (eq doom-modeline--code-point-cache-point pos)
+                   (eq doom-modeline--code-point-cache-tick tick))
+        (setq doom-modeline--code-point-cache-point pos
+              doom-modeline--code-point-cache-tick tick
+              doom-modeline--code-point-cache-text
+              (let ((ch (char-after pos)))
+                (when (and ch
+                           (not (memq ch '(?\s ?\t ?\n ?\r))))
+                  (format " U+%04X" ch)))))
+      doom-modeline--code-point-cache-text)))
+
+(doom-modeline-add-variable-watcher
+ 'doom-modeline-enable-code-point
+ (lambda (_sym _val op _where)
+   (when (eq op 'set)
+     (dolist (buf (buffer-list))
+       (with-current-buffer buf
+         (setq doom-modeline--code-point-cache-point nil
+               doom-modeline--code-point-cache-tick nil
+               doom-modeline--code-point-cache-text nil)))
+     (force-mode-line-update t))))
+
 (doom-modeline-def-segment buffer-position
   "The buffer position information.
-Respects `doom-modeline-enable-buffer-position' and, for the line within
-the current Org Babel source block, `doom-modeline-enable-src-line'."
+Respects `doom-modeline-enable-buffer-position', for the line within
+the current Org Babel source block `doom-modeline-enable-src-line', and
+for the Unicode code point after point `doom-modeline-enable-code-point'."
   (when doom-modeline-enable-buffer-position
     (let* ((visible (doom-modeline--segment-visible 'buffer-position))
            (sep (doom-modeline-spc))
@@ -2348,7 +2388,8 @@ mouse-1: Display Line and Column Mode Menu")
            (local-map mode-line-column-line-number-mode-map)
            (src-line (and doom-modeline-enable-src-line
                           (doom-modeline--src-line)))
-           (src-line-text (and src-line (format "src:%d" src-line))))
+           (src-line-text (and src-line (format "src:%d" src-line)))
+           (code-point-text (doom-modeline--code-point-text)))
       `(,wsep
 
         ;; Line and column
@@ -2378,6 +2419,14 @@ mouse-1: Display Line and Column Mode Menu")
          local-map ,local-map)
 
         ((or line-number-mode column-number-mode)
+         ,sep)
+
+        ;; Unicode code point after point
+        (,code-point-text
+         (:propertize ,code-point-text
+          face ,face
+          help-echo "Unicode code point after point"
+          mouse-face ,mouse-face)
          ,sep)
 
         ;; Line within the current Org Babel source block
