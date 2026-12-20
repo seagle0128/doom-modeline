@@ -811,6 +811,18 @@ It requires `mu4e-alert' package."
   :type 'boolean
   :group 'doom-modeline)
 
+(defcustom doom-modeline-org-noter-notes t
+  "Whether to display the number of org-noter notes on the current page.
+
+It requires the `org-noter' package and an active org-noter session in
+the document buffer.  The segment is inert when org-noter is not loaded
+or no session is active, so the default does not change the modeline for
+users who do not use org-noter.  When org-noter's own mode-line segment
+is already present, the doom-modeline segment suppresses itself to avoid
+showing the count twice."
+  :type 'boolean
+  :group 'doom-modeline)
+
 (defcustom doom-modeline-gnus nil
   "Whether to display notifications from gnus.
 
@@ -1053,6 +1065,16 @@ Also see the face `doom-modeline-unread-number'."
 (defface doom-modeline-unread-number
   '((t (:inherit doom-modeline :slant italic)))
   "Face for unread number in the mode-line.  Used by GitHub, mu4e, etc."
+  :group 'doom-modeline-faces)
+
+(defface doom-modeline-org-noter-notes-exist
+  '((t (:inherit doom-modeline-info)))
+  "Face for the org-noter note count when notes exist on the page."
+  :group 'doom-modeline-faces)
+
+(defface doom-modeline-org-noter-no-notes
+  '((t (:inherit doom-modeline-warning)))
+  "Face for the org-noter note count when no notes exist on the page."
   :group 'doom-modeline-faces)
 
 (defface doom-modeline-bar
