@@ -376,11 +376,6 @@ Run `M-x customize-group RET doom-modeline RET` or set the variables.
 ;; Whether display the `lsp' state. Non-nil to display in the mode-line.
 (setq doom-modeline-lsp t)
 
-;; Whether display the Jupyter REPL kernel state. Non-nil to display in the
-;; mode-line when `jupyter-repl-interaction-mode' is enabled. It requires the
-;; `jupyter' package.
-(setq doom-modeline-jupyter t)
-
 ;; Whether display the Eglot progress info in the `lsp' segment.
 ;; It requires `doom-modeline-lsp' to be non-nil.
 (setq doom-modeline-lsp-progress t)
@@ -392,6 +387,11 @@ Run `M-x customize-group RET doom-modeline RET` or set the variables.
         eglot-mode-line-pending-requests
         eglot-mode-line-progress
         (:eval (doom-modeline-eglot-code-actions))))
+
+;; Whether display the Jupyter REPL kernel state. Non-nil to display in the
+;; mode-line when `jupyter-repl-interaction-mode' is enabled. It requires the
+;; `jupyter' package.
+(setq doom-modeline-jupyter t)
 
 ;; Whether display the GitHub notifications. It requires `ghub' package.
 (setq doom-modeline-github nil)
