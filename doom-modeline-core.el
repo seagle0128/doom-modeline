@@ -1877,9 +1877,13 @@ See docs of `add-variable-watcher'."
 
 (defun doom-modeline-propertize-text (text &optional face)
   "Propertize TEXT with FACE."
-  (propertize text 'face `(:inherit (doom-modeline
-                                     ,face
-                                     ,(get-text-property 0 'face text)))))
+  (let* ((copy (copy-sequence (or text "")))
+         (len (length copy)))
+    ;; Prepend FACE instead of replacing it, so every distinct face region
+    ;; in TEXT is preserved.  Work on a copy to leave cached strings intact.
+    (add-face-text-property 0 len face nil copy)
+    (add-face-text-property 0 len 'doom-modeline nil copy)
+    copy))
 
 (defun doom-modeline-propertize-icon (icon &optional face)
   "Propertize the ICON with the specified FACE.
