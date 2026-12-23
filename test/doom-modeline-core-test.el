@@ -867,6 +867,38 @@ fall back to the default mode-line face inside a propertized run."
     (should (eq 'doom-modeline-warning (get-text-property 2 'face text)))
     (should (eq 'doom-modeline-warning (get-text-property 3 'face text)))))
 
+(ert-deftest doom-modeline-propertize-text/preserves-multiple-faces ()
+  "`doom-modeline-propertize-text' must retain all face regions (#825, #865).
+It also must not mutate the original (possibly cached) string."
+  (let* ((original (concat (propertize "path/" 'face 'doom-modeline-buffer-path)
+                           (propertize "file" 'face 'doom-modeline-buffer-file)))
+         (result (doom-modeline-propertize-text original 'mode-line-inactive)))
+    (should (string= "path/file" result))
+    (should-not (eq original result))
+    (dolist (pos '(0 5))
+      (should (memq 'mode-line-inactive (get-text-property pos 'face result)))
+      (should (memq 'doom-modeline (get-text-property pos 'face result))))
+    (should (memq 'doom-modeline-buffer-path (get-text-property 0 'face result)))
+    (should (memq 'doom-modeline-buffer-file (get-text-property 5 'face result)))
+    ;; The cached original is unchanged.
+    (should (eq 'doom-modeline-buffer-path (get-text-property 0 'face original)))
+    (should (eq 'doom-modeline-buffer-file (get-text-property 5 'face original))))
+  (should (string= "" (doom-modeline-propertize-text nil 'mode-line-inactive))))
+
+(ert-deftest doom-modeline-display-text/inactive-preserves-multiple-faces ()
+  "Inactive mode-line text keeps distinct faces from every region (#865)."
+  (let* ((doom-modeline-current-window nil)
+         (original (concat (propertize "path/" 'face 'doom-modeline-buffer-path)
+                           (propertize "file" 'face 'doom-modeline-buffer-file)))
+         (result (doom-modeline-display-text original)))
+    (should (string= "path/file" result))
+    (should (memq 'doom-modeline-buffer-path (get-text-property 0 'face result)))
+    (should (memq 'doom-modeline-buffer-file (get-text-property 5 'face result)))
+    (should (memq 'mode-line-inactive (get-text-property 0 'face result)))
+    (should (memq 'mode-line-inactive (get-text-property 5 'face result)))
+    (should (eq 'doom-modeline-buffer-path (get-text-property 0 'face original)))
+    (should (eq 'doom-modeline-buffer-file (get-text-property 5 'face original)))))
+
 ;;
 ;; Tests for doom-modeline-add-segment
 ;;
