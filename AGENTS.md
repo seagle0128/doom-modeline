@@ -67,7 +67,7 @@ Segments run on **every** redisplay, so a segment body may only read caches:
 
 ## Benchmarks
 
-`bench/check-segment.el` (check segment, Flymake and Flycheck) and `bench/segments-perf.el` (cached segments, hot vs cold):
+`bench/check-segment.el` (check segment, Flymake and Flycheck), `bench/segments-perf.el` (cached segments, hot vs cold) and `bench/window-number-perf.el` (`aw-update` / `set-window-parameter` calls from the ace-window path; needs a real tty, usage in its header):
 
 ```bash
 emacs -Q --batch -l bench/check-segment.el
