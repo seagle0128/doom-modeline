@@ -2049,6 +2049,48 @@ Keymap for what is displayed by `mode-line-window-dedicated'."))
 (add-hook 'ace-window-display-mode-hook #'doom-modeline-override-window-number)
 (add-hook 'doom-modeline-mode-hook #'doom-modeline-override-window-number)
 
+(defvar doom-modeline--aw-update-key nil
+  "Frame and option state the `ace-window-path' labels were last built for.")
+
+(defvar doom-modeline--aw-unlabeled nil
+  "Windows `aw-update' left unlabeled since the last key change.")
+
+(defun doom-modeline--aw-reset ()
+  "Force the next window-number render to relabel windows."
+  (setq doom-modeline--aw-update-key nil
+        doom-modeline--aw-unlabeled nil))
+(add-hook 'ace-window-display-mode-hook #'doom-modeline--aw-reset)
+
+(defun doom-modeline--aw-update-key ()
+  "Return the state `aw-update' labels depend on besides window layout.
+Layout changes are covered by `ace-window-display-mode', which runs
+`aw-update' from `window-configuration-change-hook'.  That hook does not
+run when a frame is made visible, iconified or deleted, when the selected
+frame changes under the `frame' scope, or when `aw-keys' or `aw-scope'
+change, so those go into the key."
+  (let ((scope (bound-and-true-p aw-scope)))
+    (cl-list* scope
+              (bound-and-true-p aw-keys)
+              (and (eq scope 'frame) (selected-frame))
+              (mapcar (lambda (frame) (cons frame (frame-visible-p frame)))
+                      (frame-list)))))
+
+(defun doom-modeline--aw-window-path (window)
+  "Return the `ace-window-path' label of WINDOW.
+Call `aw-update', which relabels every window, only when the frame or
+option state changed, or once for a window that has no label yet; never
+on every mode-line render."
+  (let ((key (doom-modeline--aw-update-key)))
+    (unless (equal key doom-modeline--aw-update-key)
+      (setq doom-modeline--aw-update-key key
+            doom-modeline--aw-unlabeled nil)
+      (aw-update))
+    (or (window-parameter window 'ace-window-path)
+        (unless (memq window doom-modeline--aw-unlabeled)
+          (push window doom-modeline--aw-unlabeled)
+          (aw-update)
+          (window-parameter window 'ace-window-path)))))
+
 (defun doom-modeline--unicode-number (num)
   "Return a nice unicode representation of NUM."
   (cond
@@ -2069,8 +2111,7 @@ Keymap for what is displayed by `mode-line-window-dedicated'."))
   "The current window number."
   (let ((num (cond
               ((bound-and-true-p ace-window-display-mode)
-               (aw-update)
-               (window-parameter (selected-window) 'ace-window-path))
+               (doom-modeline--aw-window-path (selected-window)))
               ((bound-and-true-p winum-mode)
                (setq winum-auto-setup-mode-line nil)
                (winum-get-number-string))
