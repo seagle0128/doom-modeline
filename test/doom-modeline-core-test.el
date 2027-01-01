@@ -30,6 +30,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'doom-modeline)
 (require 'doom-modeline-core)
 (require 'doom-modeline-segments)
 
@@ -1630,5 +1631,40 @@ constructs need to be evaluated here."
         (cl-letf (((symbol-function 'doom-modeline--active) (lambda () t)))
           (should (equal (mapcar (lambda (f) (eval (cadr f) t)) forms)
                          '("A" "B"))))))))
+
+;;;
+;;; mode-line-invisible-mode (issue #868)
+;;;
+
+(ert-deftest doom-modeline-auto-set-modeline/invisible-mode ()
+  "Leave a hidden mode-line alone for modes in `doom-modeline-mode-alist'."
+  (skip-unless (fboundp 'mode-line-invisible-mode))
+  (with-temp-buffer
+    (message-mode)
+    (mode-line-invisible-mode 1)
+    (doom-modeline-auto-set-modeline)
+    (should (null mode-line-format))
+    (mode-line-invisible-mode -1)
+    (doom-modeline--reapply-modeline-after-invisible)
+    (should (equal mode-line-format
+                   (list "%e" (doom-modeline 'message))))))
+
+(ert-deftest doom-modeline-auto-set-modeline/mode-hook-invisible ()
+  "Honor `mode-line-invisible-mode' hooked to a major mode (issue #868).
+The buffer-local `after-change-major-mode-hook' installed by
+`mode-line-invisible-mode' runs before the global doom-modeline hook."
+  (skip-unless (fboundp 'mode-line-invisible-mode))
+  (let ((after-change-major-mode-hook
+         (list #'doom-modeline-auto-set-modeline))
+        (mode-line-invisible-mode-hook
+         (list #'doom-modeline--reapply-modeline-after-invisible))
+        (message-mode-hook (list #'mode-line-invisible-mode)))
+    (with-temp-buffer
+      (message-mode)
+      (should (bound-and-true-p mode-line-invisible-mode))
+      (should (null mode-line-format))
+      (mode-line-invisible-mode -1)
+      (should (equal mode-line-format
+                     (list "%e" (doom-modeline 'message)))))))
 
 ;;; doom-modeline-core-test.el ends here

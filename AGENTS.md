@@ -1,20 +1,22 @@
 # AGENTS.md
 
-Pure Elisp Emacs package (a mode-line replacement). Four root source files (`doom-modeline.el`, `doom-modeline-core.el`, `doom-modeline-segments.el`, `doom-modeline-env.el`); no Cask/Makefile.
-The real version is in `doom-modeline.el` (`4.3.1`); `Eask` still declares `0.1.0`, so eask commands warn about the mismatch. Trust the package header / `Package-Requires` over Eask metadata.
+Pure Elisp mode-line package; four root files (`doom-modeline.el`, `doom-modeline-core.el`, `doom-modeline-segments.el`, `doom-modeline-env.el`). `Eask` (`files "*.el"`) packages/compiles only those; `test/` and `bench/` are excluded. No Cask/Makefile.
+`doom-modeline.el` header is authoritative (`Version: 4.3.1`, `Package-Requires`); `Eask` still says `0.1.0` and warns on every run. `Package-Requires` floors Emacs at 25.1, so gate newer APIs with `featurep` / version checks.
 
 ## Commands
 
 ```bash
-eask test ert-runner                                   # full suite; green includes 1 expected failure
-eask test ert-runner test/doom-modeline-env-test.el    # one test file
+eask test ert-runner                                   # CI full suite (locally often fails to require ert-runner; fallback below)
+eask eval '(progn (require (quote ert)) (require (quote eieio))
+                  (load "test/test-helper.el") (load "test/doom-modeline-check-test.el")
+                  (ert-run-tests-batch-and-exit "doom-modeline-flymake"))'  # single test
 eask compile                                           # byte-compiles the 4 root *.el only
 eask package                                           # dist/doom-modeline-<ver>.tar, root *.el only
 emacs -Q --batch -l scripts/lint-segments.el -- doom-modeline-segments.el
 ```
 
-- `eask exec ert-runner` fails (`ert-runner: command not found`). Use `eask test ert-runner`.
-- On a first-ever run the test command can install ert-runner into `~/.eask` and then fail to `require` it; run it again. If the eask wrapper still cannot load ert-runner locally, run the same suite directly in one batch Emacs (fastest reliable full run, used below):
+- `eask exec ert-runner` fails (`ert-runner: command not found`); ert-runner has no `-s/--selector`, and eask rejects unknown flags. `require 'eieio` is needed for check tests (`oset`); ert-runner loads it, bare ERT does not.
+- `eask test ert-runner` can install ert-runner into `.eask/` then fail `require 'ert-runner` even on a second run. Reliable local full run (~9 s; 239 tests, 1 expected failure):
   ```bash
   emacs -Q --batch --eval '(progn
     (require (quote package)) (package-initialize)
@@ -25,66 +27,52 @@ emacs -Q --batch -l scripts/lint-segments.el -- doom-modeline-segments.el
       (unless (string-match-p "test-helper" f) (load f)))
     (ert-run-tests-batch-and-exit))'
   ```
-- ert-runner has no `-s/--selector`, and eask rejects unknown flags. For a single test, load it and pass an ERT selector:
-  ```bash
-  eask eval '(progn (require (quote ert)) (require (quote eieio))
-                    (load "test/test-helper.el")
-                    (load "test/doom-modeline-check-test.el")
-                    (ert-run-tests-batch-and-exit "doom-modeline-flymake"))'
-  ```
-  `eieio` is needed because the check tests use `oset`; ert-runner happens to load it, a bare runner does not.
-- `eask compile` leaves root `*.elc` behind, and `load` prefers `.elc` even when the `.el` is newer (`load-prefer-newer` is nil). Delete `*.elc` before testing edits made after a compile.
-- Harmless noise on every eask invocation: `Error loading autoloads: (void-function defmacro*)`, "Missing `lexical-binding` cookie in Eask", the `0.1.0` warning.
-- `scripts/lint-segments.el` exits 0 clean / 1 on violations / 2 on parse errors; `LINT_FORMAT=json` for machine output. It inspects only `doom-modeline-def-segment` bodies in the files passed (helper definitions are not checked).
+- `eask compile` leaves root `*.elc`; `load` prefers `.elc` even when `.el` is newer (`load-prefer-newer` is nil). Delete `*.elc` before testing later edits.
+- Harmless eask noise: `Error loading autoloads: (void-function defmacro*)`, "Missing `lexical-binding` cookie in Eask", `Unmatched version 0.1.0; it should be 4.3.1`.
+- CI (`.github/workflows/ci.yml`): Emacs 29.4 / 30.2 / 31.1 + snapshot (experimental): `eask package` → `eask install` → `eask test ert-runner` → `eask compile`, then segment lint.
 
-## CI (`.github/workflows/ci.yml`)
+## Redisplay-path contract (main design rule)
 
-Emacs 29.4 / 30.2 / 31.1 plus snapshot (experimental): `eask package` → `eask install` → `eask test ert-runner` → `eask compile`, then the segment lint.
-`Package-Requires` still declares Emacs 25.1 as the floor, so gate newer APIs with `featurep` / `(when (>= emacs-major-version N) ...)` instead of assuming the CI versions.
+Segment bodies run on **every** redisplay and may only read caches; expensive work lives in `doom-modeline-update-*` invoked from hooks/advice.
 
-## Redisplay-path contract (the repo's main design rule)
-
-Segments run on **every** redisplay, so a segment body may only read caches:
-
-- Expensive work lives in a `doom-modeline-update-*` function invoked from hooks/advice; it fills a `doom-modeline--*` cache plus a render key, and the segment rebuilds only when that key changes.
-- The key must include every option the render depends on (`doom-modeline-icon`, `doom-modeline-check-icon`, `doom-modeline-unicode-fallback`, `doom-modeline--limited-width-p`, `(display-graphic-p)`, `doom-modeline--active`, ...), otherwise the cache cannot self-invalidate.
-- Invalidate on real changes only: Flymake uses a buffer-local dirty flag set by advice on `flymake--handle-report`; Flycheck compares `flycheck-current-errors` / `flycheck-last-status-change` by `eq` identity (never deep `equal` over the error list).
-- When every edit genuinely changes the result (e.g. `word-count`), a per-edit cache degenerates into a scan per keystroke. Throttle the scan with `timeout-throttle` (GNU ELPA `timeout`, min version 2.1.6), passing the option as a symbol so runtime changes take effect. Because the advice closure caches one global result, tag the result with `(BUFFER . COUNT)` and keep the displayed value buffer-local; never reuse another buffer's cached count.
-- `doom-modeline-def-modeline` pre-renders the RHS once with `format-mode-line` and returns a string; redisplay then scans that string for `%`-constructs again, so literal `%` must be doubled (`doom-modeline--escape-percent`, also used by `doom-modeline-display-text`). Escaping must preserve text properties (faces); width is measured on a copy so the returned RHS keeps its own faces (see `test/doom-modeline-core-perf-test.el`).
-- `scripts/lint-segments.el` fails CI when a segment body calls a whole-buffer, file, subprocess or project function (`count-words`, `line-number-at-pos`, `file-exists-p`, `project-current`, `call-process`, ...). Wrap it in a cached helper; calls guarded by `(unless doom-modeline--cache ...)` are allowed, and the `check` / `lsp` segments are exempt.
-- Remote TRAMP names: `doom-modeline--format-buffer-file-name` strips the prefix with `file-local-name`; never pass such a stripped path to local-filesystem functions. `file-truename` resolves it locally (and returns a bogus `/System/Volumes/Data/...` path on macOS), `file-relative-name` probes case sensitivity on its **first** argument, and `abbreviate-file-name` / `file-directory-p` also stat. On macOS `/home` is `autofs` and stalls 10–150 ms. Use `doom-modeline--file-relative-name` (restores the prefix from the remote root), `doom-modeline--shrink-path-prompt`, and for remote buffers never call `file-truename` (use cached `buffer-file-truename` or the name itself).
+- Cache render keys must include every option the render depends on (`doom-modeline-icon`, `doom-modeline-check-icon`, `doom-modeline-unicode-fallback`, `doom-modeline--limited-width-p`, `(display-graphic-p)`, `doom-modeline--active`, ...).
+- Invalidate on real changes only: Flymake uses a buffer-local dirty flag set by advice on `flymake--handle-report`; Flycheck compares `flycheck-current-errors` / `flycheck-last-status-change` by `eq` (never deep `equal` over the error list).
+- Scans that genuinely change on every edit (e.g. `word-count`) use `timeout-throttle` (GNU ELPA `timeout` >= 2.1.6), passing the option as a symbol so runtime changes take effect; tag the closure's global cached result `(BUFFER . COUNT)` and keep the displayed count buffer-local.
+- `doom-modeline-def-modeline` pre-renders the RHS with `format-mode-line`; redisplay scans that string for `%` again, so escape literal `%` with `doom-modeline--escape-percent` (preserving text properties) and measure width on a copy so returned faces survive.
+- `aw-update` relabels every window via `set-window-parameter`; call it only when `doom-modeline--aw-update-key` changes or a window still lacks a label (`doom-modeline--aw-window-path`), never per render.
+- `scripts/lint-segments.el` exits 1 and fails CI when a segment body directly calls whole-buffer/file/subprocess/project functions (`count-words`, `line-number-at-pos`, `file-exists-p`, `project-current`, `call-process`, ...); `LINT_FORMAT=json` for machine output. Wrap them in cached helpers; calls guarded by `(unless doom-modeline--cache ...)` are allowed; `check` / `lsp` segments are exempt. It checks only `doom-modeline-def-segment` bodies, not helpers.
+- Remote TRAMP: `doom-modeline--format-buffer-file-name` strips the prefix via `file-local-name`; never pass a stripped path to local-filesystem functions. `file-truename` stats locally (bogus `/System/Volumes/Data/...` on macOS), `file-relative-name` probes case sensitivity on its **first** argument, and `abbreviate-file-name`/`file-directory-p` also stat; macOS `/home` is `autofs` and stalls 10–150 ms. Use `doom-modeline--file-relative-name`, `doom-modeline--shrink-path-prompt`, and for remote buffers prefer cached `buffer-file-truename` or the name itself over `file-truename`.
 
 ## Tests
 
-- ert-runner auto-loads `test/test-helper.el`, which mocks `project-current`, `projectile-project-root` and `ffip-get-project-root-directory` to return `default-directory`; tests never need a real project. `test/.nosearch` stops package.el from recursing into the directory.
-- Name tests `doom-modeline-feature/scenario`. Segments are exercised through their generated internals: `(doom-modeline-def-segment foo ...)` defines `doom-modeline-segment--foo`.
-- Batch Emacs cannot render a mode line: `(format-mode-line ...)` returns `""`. Do not assert modeline output with it; stub `format-mode-line` / `doom-modeline-string-pixel-width` (see `test/doom-modeline-core-perf-test.el`) or test the helper/segment directly.
-- Prove "no I/O on the redisplay path" with `cl-letf` spies on subrs (`file-truename`, `file-relative-name`, `file-directory-p`, ...) as the perf/remote tests do. Prefer `/tmp/...` for local test paths and fake TRAMP names like `/ssh:host:/tmp/...` for remote tests (no connection is made); legacy tests use synthetic `/home/user/...` paths, which still trigger the macOS autofs probe via `abbreviate-file-name`.
-- Flycheck is **not** a dependency. Tests stub `flycheck-count-errors`, `flycheck-error-level-compilation-level` and set `flycheck-mode-menu-map` (see `doom-modeline-test--with-flycheck`).
-- Flymake's backend-state constructor was renamed: Emacs 31 has `flymake--make-backend-state`, older versions `make-flymake--backend-state`. The helper probes both and `ert-skip`s otherwise.
-- One test is deliberately `:expected-result :failed` (`doom-modeline-buffer-file-name/invalid`); "1 expected failures" is the passing baseline, do not chase it.
-- Tests mutate process-wide state (`doom-modeline--fn-alist`, `doom-modeline--modelines`, ...); use dynamic `let` bindings or `unwind-protect` restore instead of leaving globals nil (some old tests reset them to nil after use — do not rely on order).
+- ert-runner auto-loads `test/test-helper.el`, which mocks `project-current`, `projectile-project-root` and `ffip-get-project-root-directory` to return `default-directory`; `test/.nosearch` stops package.el recursion.
+- Name tests `doom-modeline-feature/scenario`; `(doom-modeline-def-segment foo ...)` defines `doom-modeline-segment--foo`.
+- Batch Emacs cannot render a mode line: `(format-mode-line ...)` returns `""`. Stub `format-mode-line` / `doom-modeline-string-pixel-width` or test helpers/segments directly (see `test/doom-modeline-core-perf-test.el`).
+- Prove "no I/O on the redisplay path" with `cl-letf` spies on subrs (`file-truename`, `file-relative-name`, `file-directory-p`, ...). Prefer `/tmp/...` local paths and fake `/ssh:host:/tmp/...` TRAMP names; legacy `/home/user/...` paths still hit macOS autofs via `abbreviate-file-name`.
+- Flycheck and ace-window are not dependencies: tests stub `flycheck-count-errors`, `flycheck-error-level-compilation-level`, `flycheck-mode-menu-map` (`doom-modeline-test--with-flycheck`) and `aw-update` (`doom-modeline-test--with-ace-window`).
+- Flymake's backend-state constructor: Emacs 31 `flymake--make-backend-state`, older `make-flymake--backend-state`; helper probes both and `ert-skip`s otherwise.
+- `doom-modeline-buffer-file-name/invalid` is deliberately `:expected-result :failed`; "1 expected failures" is the passing baseline.
+- Tests mutate process-wide state (`doom-modeline--fn-alist`, `doom-modeline--modelines`, ...); use dynamic `let` bindings or `unwind-protect` restore, not order-dependent nil resets.
 
 ## Benchmarks
 
-`bench/check-segment.el` (check segment, Flymake and Flycheck), `bench/segments-perf.el` (cached segments, hot vs cold) and `bench/window-number-perf.el` (`aw-update` / `set-window-parameter` calls from the ace-window path; needs a real tty, usage in its header):
+`bench/check-segment.el` (check segment), `bench/segments-perf.el` (hot vs cold cached segments), `bench/window-number-perf.el` (`aw-update`/`set-window-parameter` call counts; needs a real tty and ace-window/avy via `DM_ACE_DIR`/`DM_AVY_DIR` or a straight checkout):
 
 ```bash
 emacs -Q --batch -l bench/check-segment.el
 DM_DIR=/path/to/tree DM_ITERATIONS=5000 emacs -Q --batch -l bench/check-segment.el
+DM_OUT=/tmp/wn.txt TERM=xterm-256color \
+  script -q -c 'stty rows 60 cols 240; emacs -Q -nw -l bench/window-number-perf.el' /dev/null
 ```
 
-`DM_DIR` and `DM_ITERATIONS` are shared; `check-segment.el` adds `DM_N` (diagnostics), `segments-perf.el` adds `DM_LINES`, `DM_FORMAT`, `DM_SMOKE`. Both call `package-initialize` and drop any installed `doom-modeline-<ver>` from `load-path`, so local sources win. For before/after numbers, point `DM_DIR` at two byte-compiled copies of the sources (`load` picks `.elc` when present). `bench/` and `test/` fall outside `files "*.el"`, so they are never packaged or compiled; keep experiments there, not in the root.
+- `DM_DIR`, `DM_ITERATIONS` are shared; `check-segment.el` adds `DM_N`, `segments-perf.el` adds `DM_LINES`/`DM_FORMAT`/`DM_SMOKE`, `window-number-perf.el` adds `DM_OUT`/`DM_WINDOWS`/`DM_SECONDS`/`DM_STREAMS`. All drop installed `doom-modeline-<ver>` from `load-path` so `DM_DIR` wins; for before/after, point `DM_DIR` at byte-compiled copies (`load` picks `.elc` first).
+- To time full `doom-modeline-format--main` (which calls `format-mode-line`), use a tty frame or stub `format-mode-line` with a realistic pre-rendered RHS string.
 
-- `bench/segments-perf.el` calls segment functions directly and works in batch. To time the full `doom-modeline-format--main` closure (which calls `format-mode-line`) you need a real tty frame, e.g. `TERM=xterm-256color script -q /dev/null emacs -Q -nw -l SCRIPT.el` and write results to a file; batch `format-mode-line` returns `""`.
-- Stubbing `format-mode-line` with a realistic pre-rendered RHS string isolates the closure's work in batch without needing a tty.
+## Conventions
 
-## Conventions worth knowing
-
-- `doom-modeline-def-segment` byte-compiles its body at load time (unless already native-compiled) and registers it in `doom-modeline--fn-alist`.
-- `doom-modeline-def-modeline` is a **function**, not a macro: pass a quoted name (`'main`), and redefining the same name updates it in place.
-- `defcustom`s that change rendering get a `doom-modeline-add-variable-watcher` that re-runs the matching `doom-modeline-update-*` for live buffers, so option changes apply without a restart.
-- New special modelines need an entry in `doom-modeline-mode-alist` (`doom-modeline.el`).
-- `doom-modeline--active` compares `doom-modeline-current-window` with `frame-selected-window`; in batch they match by default (so it returns t). Bind/stub it to exercise the inactive path in tests or benchmarks; `doom-modeline-inactive-segments` whitelists segments shown in inactive windows.
-- Do not `let`-bind buffer-local variables (`buffer-file-name`, `buffer-file-truename`) around helpers that inspect them with `(buffer-local-value ... (current-buffer))` — the dynamic binding shadows the buffer's real value (this hid remote names from the truename formatter).
-- `subr-x` is required only under `eval-when-compile`, so runtime code must stick to built-ins and what `compat` provides: after `(require 'compat)` alone `string-empty-p` exists but `string-remove-suffix` does not.
+- `(doom-modeline-def-segment foo BODY...)` defines `doom-modeline-segment--foo`, byte-compiles its body at load time unless native-compiled, and registers it in `doom-modeline--fn-alist`.
+- `doom-modeline-def-modeline` is a **function**: pass a quoted name (`'main`); redefining updates `doom-modeline--modelines` in place.
+- Rendering `defcustom`s use `doom-modeline-add-variable-watcher` to re-run `doom-modeline-update-*` for live buffers; new special modelines need an entry in `doom-modeline-mode-alist` (`doom-modeline.el`).
+- `doom-modeline--active` compares `doom-modeline-current-window` with `frame-selected-window` (t in batch by default); bind/stub it for the inactive path, and `doom-modeline-inactive-segments` whitelists inactive segments.
+- Do not `let`-bind buffer-local `buffer-file-name`/`buffer-file-truename` around helpers reading `(buffer-local-value ... (current-buffer))` — the dynamic binding shadows the buffer's value (this once hid remote names from the truename formatter).
+- `subr-x` is `eval-when-compile` only: after `(require 'compat)` alone `string-empty-p` exists but `string-remove-suffix` does not; stick to built-ins/compat at runtime.

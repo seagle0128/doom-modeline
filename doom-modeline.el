@@ -202,11 +202,23 @@ If DEFAULT is non-nil, set the default mode-line for all buffers."
 
 (defun doom-modeline-auto-set-modeline ()
   "Set mode-line base on major-mode."
-  (catch 'found
-    (dolist (x doom-modeline-mode-alist)
-      (when (derived-mode-p (car x))
-        (doom-modeline-set-modeline (cdr x))
-        (throw 'found x)))))
+  ;; `mode-line-invisible-mode' (Emacs 30+) installs a permanent-local
+  ;; `after-change-major-mode-hook' that runs before this global hook and
+  ;; sets `mode-line-format' to nil.  Leave a hidden mode-line hidden.
+  (when mode-line-format
+    (catch 'found
+      (dolist (x doom-modeline-mode-alist)
+        (when (derived-mode-p (car x))
+          (doom-modeline-set-modeline (cdr x))
+          (throw 'found x))))))
+
+(defun doom-modeline--reapply-modeline-after-invisible ()
+  "Restore the major mode's mode-line once hiding is disabled.
+`mode-line-invisible-mode' restores the saved `mode-line-format' on disable,
+which may be the default mode-line rather than the one from
+`doom-modeline-mode-alist'."
+  (unless (bound-and-true-p mode-line-invisible-mode)
+    (doom-modeline-auto-set-modeline)))
 
 (defun doom-modeline-set-speebar-modeline (&rest _)
   "Set speedbar mode-line."
@@ -261,6 +273,8 @@ If DEFAULT is non-nil, set the default mode-line for all buffers."
 
         ;; Automatically set mode-lines
         (add-hook 'after-change-major-mode-hook #'doom-modeline-auto-set-modeline)
+        (add-hook 'mode-line-invisible-mode-hook
+                  #'doom-modeline--reapply-modeline-after-invisible)
 
         ;; Setup font height cache
         (add-hook 'after-setting-font-hook #'doom-modeline--reset-font-height-cache)
@@ -301,6 +315,8 @@ If DEFAULT is non-nil, set the default mode-line for all buffers."
 
       ;; For major modes
       (remove-hook 'after-change-major-mode-hook #'doom-modeline-auto-set-modeline)
+      (remove-hook 'mode-line-invisible-mode-hook
+                   #'doom-modeline--reapply-modeline-after-invisible)
 
       ;; For font height cache
       (remove-hook 'after-setting-font-hook #'doom-modeline--reset-font-height-cache)
